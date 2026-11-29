@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1013,8 +1013,7 @@ function renderInfo() {
     <section class="card pad info">
       <h2>Impressum</h2>
       <p>Privates, nicht-kommerzielles Projekt ohne Gewinnabsicht.<br>
-      Betreiber: <span class="hint">[Name und Ort eintragen]</span><br>
-      Kontakt: <span class="hint">[E-Mail eintragen]</span></p>
+      Betreiber: Markus Schutting, Klagenfurt</p>
       <p class="hint">Quellcode: <a class="link-inline" href="https://github.com/mschutting78/oeffi-live" target="_blank" rel="noopener">github.com/mschutting78/oeffi-live</a></p>
     </section>`;
 }
