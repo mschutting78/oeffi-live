@@ -15,7 +15,9 @@ const dayFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'short', day: '2-digi
 const longDayFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
 const hourFmt = new Intl.DateTimeFormat('de-AT', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ });
 const fmtTime = (d) => (d ? timeFmt.format(d) : '–');
-const fmtDur = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`);
+// Dauer als hh:mm, z. B. 00:56 oder 02:14
+const fmtDur = (m) => (m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+const durHtml = (m) => (m == null ? '' : `<span class="dur" title="Fahrtdauer">${ICON.clock}${fmtDur(m)}</span>`);
 const sameDay = (a, b) => dayFmt.format(a) === dayFmt.format(b);
 
 // ---------- Symbole ----------
@@ -25,6 +27,7 @@ const ICON = {
   swap: '<svg viewBox="0 0 24 24"><path d="M7 4v16M7 4L3.5 7.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5"/></svg>',
   board: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg>',
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.5 6H15a3.5 3.5 0 010 7H9a3.5 3.5 0 000 7h6.5"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   pin: '<svg viewBox="0 0 24 24" width="20" height="20" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
   moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>',
@@ -450,7 +453,7 @@ function journeyCard(j, idx, open) {
       <button class="jny-head" data-idx="${idx}" aria-expanded="${open}">
         <div class="tl">
           <div><div class="tl-time">${fmtTime(dep?.planned)}</div><div class="tl-rt">${rtLine(dep)}</div></div>
-          <div class="tl-mid"><span>${fmtDur(j.duration)}</span></div>
+          <div class="tl-mid">${durHtml(j.duration)}</div>
           <div><div class="tl-time arr">${fmtTime(arr?.planned)}</div><div class="tl-rt arr">${rtLine(arr)}</div></div>
         </div>
         <div class="jny-foot">
@@ -603,7 +606,7 @@ function miniJourneys(r, link) {
     <a class="mini" href="${link}">
       <div><div class="tt">${fmtTime(j.from.dep?.planned)}<small>→ ${fmtTime(j.to.arr?.planned)}</small></div>
         <div class="tl-rt" style="margin-top:2px">${rtLine(j.from.dep)}</div></div>
-      <div class="chain">${chainHtml(j)}</div>
+      <div class="mini-mid">${durHtml(j.duration)}<div class="chain">${chainHtml(j)}</div></div>
       ${countdownHtml(j.from.dep)}
     </a>`).join('');
 }
