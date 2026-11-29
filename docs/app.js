@@ -2,6 +2,9 @@ import * as api from './hafas.js';
 import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
+// Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
+const APP_VERSION = 9;
+
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -831,6 +834,24 @@ function renderImport(params) {
 
 // ---------- Start ----------
 render();
+
+// Versionsnummer im Fußbereich (zum Prüfen, ob ein Update angekommen ist)
+const foot = document.querySelector('.foot');
+if (foot) foot.insertAdjacentHTML('beforeend', ` · Version ${APP_VERSION}`);
+
+// Updates: beim Öffnen und beim Zurückkehren in die App nach neuer Version suchen.
+// Ist eine neue Version aktiv, lädt die App sich einmal automatisch neu.
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
 }
