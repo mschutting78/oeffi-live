@@ -357,6 +357,29 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .greet h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.035em; }
 .greet p { margin: 2px 0 0; color: var(--muted); font-weight: 500; }
 
+/* Favoriten-Gruppen: Stationen | Verbindungen */
+.group-tabs {
+  position: sticky; top: calc(env(safe-area-inset-top) + 64px); z-index: 20;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  margin: 18px 0 14px; padding: 5px; border-radius: 18px;
+  background: var(--glass); border: 1px solid var(--border);
+  backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
+}
+.group-tabs button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; padding: 0 10px; border: 0; border-radius: 14px; background: none;
+  color: var(--muted); font-weight: 700; font-size: 14.5px; transition: background .2s, color .2s;
+}
+.group-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+.group-tabs .count {
+  min-width: 22px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums;
+  background: var(--card-2); color: var(--muted);
+}
+.group-tabs button[aria-selected="true"] { background: var(--grad); color: #fff; box-shadow: 0 8px 20px -10px var(--accent); }
+.group-tabs button[aria-selected="true"] .count { background: rgba(255, 255, 255, .25); color: #fff; }
+.group-body { animation: fade .25s ease; }
+.group-body .card + .card { margin-top: 12px; }
+
 .fav-head { display: flex; align-items: center; gap: 10px; padding: 12px 8px 10px 14px; border-bottom: 1px solid var(--border); }
 .fav-head .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--grad); color: #fff; flex: 0 0 auto; font-size: 16px; }
 .fav-head .ico svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

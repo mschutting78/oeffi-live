@@ -635,6 +635,10 @@ function renderHome() {
   document.title = 'Öffi Live';
   const favs = getFavs();
   const hasFavs = favs.stations.length || favs.routes.length;
+  // Gruppe: Stationen oder Verbindungen (zuletzt gewählte wird gemerkt)
+  const group = store.get('homeGroup', 'stations') === 'routes' ? 'routes' : 'stations';
+  const showSt = group === 'stations';
+  const groupEmpty = showSt ? !favs.stations.length : !favs.routes.length;
 
   main.innerHTML = `
     <div class="greet"><h1>${greeting()} 👋</h1><p>${esc(longDayFmt.format(new Date()))}</p></div>
@@ -645,8 +649,25 @@ function renderHome() {
         <p class="hint">Unter <b>Abfahrten</b> oder <b>Verbindung</b> suchen und mit ★ speichern – hier erscheinen sie dann mit Live-Zeiten.</p>
         ${PRESETS.stations.length || PRESETS.routes.length ? '<button class="btn block" id="presets">Standard-Favoriten laden</button>' : ''}
       </div>`}
-    ${favs.routes.length ? `<div class="section-title">Strecken</div><div id="fav-rt">${favs.routes.map(routeCardHtml).join('')}</div>` : ''}
-    ${favs.stations.length ? '<div class="section-title">Haltestellen</div><div id="fav-st"></div>' : ''}
+    ${hasFavs ? `
+      <div class="group-tabs" role="tablist" aria-label="Favoriten-Gruppe">
+        <button role="tab" data-group="stations" aria-selected="${showSt}">
+          ${ICON.board}<span>Stationen</span><span class="count">${favs.stations.length}</span>
+        </button>
+        <button role="tab" data-group="routes" aria-selected="${!showSt}">
+          ${ICON.route}<span>Verbindungen</span><span class="count">${favs.routes.length}</span>
+        </button>
+      </div>
+      <div class="group-body" role="tabpanel">
+        ${groupEmpty ? `
+          <div class="empty">
+            <span class="big-ico">${showSt ? '🚏' : '🧭'}</span>
+            Noch keine ${showSt ? 'Stationen' : 'Verbindungen'} gespeichert.<br>
+            <a class="link-btn" href="${showSt ? '#/board' : '#/route'}">${showSt ? 'Station suchen' : 'Verbindung suchen'} und mit ★ merken</a>
+          </div>`
+          : showSt ? '<div id="fav-st"></div>'
+            : `<div id="fav-rt">${favs.routes.map(routeCardHtml).join('')}</div>`}
+      </div>` : ''}
     <div class="section-title">In der Nähe</div>
     <button class="btn ghost block" id="near">${ICON.pin} Haltestellen in meiner Nähe</button>
     <div class="card" id="near-wrap" hidden><ul class="near-list" id="near-list" style="margin:0"></ul></div>
@@ -672,6 +693,11 @@ function renderHome() {
     const f = getFavs(); f.stations.splice(+b.dataset.rmSt, 1); saveFavs(f); renderHome();
   }));
   $$('#presets').forEach((b) => b.addEventListener('click', () => { mergeFavs(PRESETS); renderHome(); }));
+  $$('.group-tabs button').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.group === group) return;
+    store.set('homeGroup', b.dataset.group);
+    renderHome();
+  }));
 
   const status = $('#status');
 
@@ -703,11 +729,12 @@ function renderHome() {
       const f = getFavs(); f.routes.splice(i, 1); saveFavs(f); renderHome();
     });
   }
-  favs.routes.forEach((_, i) => bindRouteCard(i));
+  if (!showSt) favs.routes.forEach((_, i) => bindRouteCard(i));
 
+  // Nur die sichtbare Gruppe laden
   async function load() {
     const tasks = [];
-    if (favs.stations.length) {
+    if (showSt && favs.stations.length) {
       tasks.push(api.departuresMulti(favs.stations.map((s) => s.lid), { max: 4 }).then((res) => {
         res.forEach((r, i) => {
           const el = $(`[data-st="${i}"]`);
@@ -718,7 +745,7 @@ function renderHome() {
         });
       }));
     }
-    if (favs.routes.length) tasks.push(loadRoutes(favs.routes.map((_, i) => i)));
+    if (!showSt && favs.routes.length) tasks.push(loadRoutes(favs.routes.map((_, i) => i)));
     try {
       await Promise.all(tasks);
       if (tasks.length) setStatus(status, liveStatus(true));
@@ -730,7 +757,7 @@ function renderHome() {
       });
     }
   }
-  if (hasFavs) {
+  if (hasFavs && !groupEmpty) {
     load();
     setRefresh(load);
   }
