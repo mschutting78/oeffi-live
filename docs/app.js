@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
