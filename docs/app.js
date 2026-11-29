@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -248,7 +248,9 @@ function setStatus(el, html, isError = false) {
   el.classList.toggle('error', isError);
   el.innerHTML = html;
 }
-const liveStatus = (auto) => `<span class="live ${auto ? '' : 'paused'}">${auto ? 'LIVE' : 'FAHRPLAN'}</span><span>Stand ${secFmt.format(new Date())}</span>`;
+// Rechts: Versionsnummer über dem Zeitstempel (zum Prüfen, ob ein Update angekommen ist)
+const liveStatus = (auto) => `<span class="live ${auto ? '' : 'paused'}">${auto ? 'LIVE' : 'FAHRPLAN'}</span>
+  <span class="status-right"><span class="ver">Version ${APP_VERSION}</span><span>Stand ${secFmt.format(new Date())}</span></span>`;
 const fromLocalInput = (v) => (v ? new Date(v) : new Date());
 
 // ---------- Haltestellen-Eingabe mit Vorschlägen ----------
@@ -834,10 +836,6 @@ function renderImport(params) {
 
 // ---------- Start ----------
 render();
-
-// Versionsnummer im Fußbereich (zum Prüfen, ob ein Update angekommen ist)
-const foot = document.querySelector('.foot');
-if (foot) foot.insertAdjacentHTML('beforeend', ` · Version ${APP_VERSION}`);
 
 // Updates: beim Öffnen und beim Zurückkehren in die App nach neuer Version suchen.
 // Ist eine neue Version aktiv, lädt die App sich einmal automatisch neu.

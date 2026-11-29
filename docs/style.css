@@ -245,6 +245,8 @@ main {
   color: var(--muted); font-size: 12px; font-weight: 500; margin: 12px 4px 10px; min-height: 18px;
 }
 .status.error { color: var(--bad); }
+.status-right { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.35; text-align: right; }
+.status-right .ver { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--faint); }
 .live { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; color: var(--ok); letter-spacing: .03em; }
 .live::before {
   content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
