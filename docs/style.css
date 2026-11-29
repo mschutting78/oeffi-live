@@ -441,12 +441,12 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .jny + .jny { margin-top: 12px; }
 .jny.is-cncl { border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
 .jny-head { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 16px 14px 14px; }
-.tl { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
+.tl { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 12px; }
 .tl-time { font-size: 23px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1; }
 .tl-time.arr { text-align: right; }
 .tl-rt { font-size: 12px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; min-height: 16px; }
 .tl-rt.arr { text-align: right; }
-.tl-mid { position: relative; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.tl-mid { position: relative; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); align-self: start; height: 23px; }
 .tl-mid::before {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; border-radius: 2px;
   background: linear-gradient(90deg, var(--ok), var(--accent)); opacity: .55;

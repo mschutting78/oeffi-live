@@ -452,8 +452,8 @@ function journeyCard(j, idx, open) {
     <article class="card jny ${j.cancelled ? 'is-cncl' : ''}">
       <button class="jny-head" data-idx="${idx}" aria-expanded="${open}">
         <div class="tl">
-          <div><div class="tl-time">${fmtTime(dep?.planned)}</div><div class="tl-rt">${rtLine(dep)}</div></div>
-          <div class="tl-mid">${durHtml(j.duration)}</div>
+          <div><div class="tl-time">${fmtTime(dep?.planned)}</div><div class="tl-rt">${rtLine(dep)}</div><div class="mini-dur">${durHtml(j.duration)}</div></div>
+          <div class="tl-mid"></div>
           <div><div class="tl-time arr">${fmtTime(arr?.planned)}</div><div class="tl-rt arr">${rtLine(arr)}</div></div>
         </div>
         <div class="jny-foot">
