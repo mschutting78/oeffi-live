@@ -605,8 +605,9 @@ function miniJourneys(r, link) {
   return upcoming.map((j) => `
     <a class="mini" href="${link}">
       <div><div class="tt">${fmtTime(j.from.dep?.planned)}<small>→ ${fmtTime(j.to.arr?.planned)}</small></div>
-        <div class="tl-rt" style="margin-top:2px">${rtLine(j.from.dep)}</div></div>
-      <div class="mini-mid">${durHtml(j.duration)}<div class="chain">${chainHtml(j)}</div></div>
+        <div class="tl-rt" style="margin-top:2px">${rtLine(j.from.dep)}</div>
+        <div class="mini-dur">${durHtml(j.duration)}</div></div>
+      <div class="chain">${chainHtml(j)}</div>
       ${countdownHtml(j.from.dep)}
     </a>`).join('');
 }

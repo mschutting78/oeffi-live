@@ -461,8 +461,7 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
   font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .dur svg { width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; }
-.mini-mid { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
-.mini-mid .chain { margin-top: 0; }
+.mini-dur { margin-top: 5px; }
 .jny-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .chain { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .chain .walk { color: var(--muted); font-size: 12px; font-weight: 600; }
