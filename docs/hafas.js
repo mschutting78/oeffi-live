@@ -207,6 +207,7 @@ function parseBoard(res, type) {
       const ev = parseEvent(s, j.date, kind) || {};
       return {
         id: j.jid,
+        stopIdx: s.idx ?? null, // Position dieser Haltestelle im Fahrtverlauf
         line: parseProduct(c.prodL?.[s[kind + 'ProdX'] ?? j.prodX]),
         direction: j.dirTxt,
         ...ev,
@@ -258,6 +259,15 @@ function parseConnection(con, c) {
 }
 
 // ---------- öffentliche Funktionen ----------
+
+// Fahrtverlauf einer Fahrt (alle Haltestellen mit Echtzeit)
+export async function journeyStops(jid) {
+  const [res] = await call([{ meth: 'JourneyDetails', req: { jid, getPolyline: false } }]);
+  const r = unwrap(res);
+  const c = r.common || {};
+  const j = r.journey || {};
+  return (j.stopL || []).map((s) => ({ idx: s.idx, ...parseStop(s, j.date, c) }));
+}
 
 export async function searchStations(query) {
   const [res] = await call([{

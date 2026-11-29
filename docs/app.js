@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -180,6 +180,7 @@ function render() {
   if (path === '/board') renderBoard(params);
   else if (path === '/route') renderRoute(params);
   else if (path === '/import') renderImport(params);
+  else if (path === '/info') renderInfo();
   else renderHome();
 }
 window.addEventListener('hashchange', render);
@@ -228,8 +229,10 @@ function messagesHtml(msgs, max = 3) {
 
 function depRow(d) {
   const parts = [`<span>${fmtTime(d.planned)}</span>`, delayChip(d), platformHtml(d, pfLabel(d.line))].filter(Boolean);
+  const tripAttrs = d.id && d.stopIdx != null
+    ? ` data-jid="${esc(d.id)}" data-idx="${d.stopIdx}" data-type="${esc(d.line.type)}" tabindex="0" role="button" aria-expanded="false"` : '';
   return `
-  <li class="dep ${d.cancelled ? 'is-cncl' : ''}">
+  <li class="dep ${d.cancelled ? 'is-cncl' : ''}"${tripAttrs}>
     ${lineBadge(d.line)}
     <div class="dep-main">
       <div class="dep-dir">${esc(d.direction || '')}</div>
@@ -239,6 +242,79 @@ function depRow(d) {
     ${countdownHtml(d)}
   </li>`;
 }
+
+// ---------- Fahrtverlauf: Antippen einer Abfahrt zeigt die nächsten Halte mit Live-Zeiten ----------
+const openTrips = new Set(); // geöffnete Fahrten (bleiben bei automatischer Aktualisierung offen)
+const tripKey = (li) => `${li.dataset.jid}|${li.dataset.idx}`;
+const TRIP_SHOW = 5;
+
+function tripStopHtml(s) {
+  const ev = s.arr || s.dep;
+  return `
+    <li class="${ev?.cancelled ? 'is-cncl' : ''}">
+      <span class="tm"><b>${fmtTime(ev?.planned)}</b>${delayChip(ev)}</span>
+      <span class="nm">${esc(s.stop?.name || '')}</span>
+    </li>`;
+}
+
+async function loadTrip(li) {
+  let panel = li.nextElementSibling;
+  if (!panel || !panel.classList.contains('trip')) {
+    li.insertAdjacentHTML('afterend', `<li class="trip t-${esc(li.dataset.type)}"><div class="trip-load">${skelRows(2)}</div></li>`);
+    panel = li.nextElementSibling;
+  }
+  li.setAttribute('aria-expanded', 'true');
+  li.classList.add('trip-open');
+  try {
+    const stops = await api.journeyStops(li.dataset.jid);
+    if (!openTrips.has(tripKey(li)) || !li.isConnected) return;
+    const next = stops.filter((s) => s.idx > +li.dataset.idx);
+    if (!next.length) { panel.innerHTML = '<div class="note">Endhaltestelle – keine weiteren Halte.</div>'; return; }
+    const first = next.slice(0, TRIP_SHOW);
+    const rest = next.slice(TRIP_SHOW);
+    panel.innerHTML = `
+      <div class="trip-title">Nächste Halte</div>
+      <ol class="trip-stops">${first.map(tripStopHtml).join('')}</ol>
+      ${rest.length ? `
+        <ol class="trip-stops trip-rest" hidden>${rest.map(tripStopHtml).join('')}</ol>
+        <button class="trip-more">+ ${rest.length} weitere Halt${rest.length > 1 ? 'e' : ''} bis ${esc(next[next.length - 1].stop?.name || '')}</button>` : ''}`;
+    $('.trip-more', panel)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('.trip-rest', panel).hidden = false;
+      e.currentTarget.remove();
+    });
+  } catch (e) {
+    if (panel.isConnected) panel.innerHTML = `<div class="note">${esc(e.message)}</div>`;
+  }
+}
+
+function toggleTrip(li) {
+  const key = tripKey(li);
+  if (openTrips.has(key)) {
+    openTrips.delete(key);
+    li.setAttribute('aria-expanded', 'false');
+    li.classList.remove('trip-open');
+    const panel = li.nextElementSibling;
+    if (panel?.classList.contains('trip')) panel.remove();
+  } else {
+    openTrips.add(key);
+    loadTrip(li);
+  }
+}
+
+// Nach dem (Neu-)Zeichnen einer Tafel: zuvor geöffnete Fahrten wieder öffnen (mit frischen Live-Zeiten)
+function restoreTrips(container) {
+  $$('.dep[data-jid]', container).forEach((li) => { if (openTrips.has(tripKey(li))) loadTrip(li); });
+}
+
+document.addEventListener('click', (e) => {
+  const li = e.target.closest('.dep[data-jid]');
+  if (!li || e.target.closest('details, a, button')) return;
+  toggleTrip(li);
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.dep[data-jid]')) { e.preventDefault(); toggleTrip(e.target); }
+});
 
 const skelRows = (n) => Array.from({ length: n }, () => `
   <div class="skel"><i class="b"></i><div class="two"><i></i><i></i></div><i class="b"></i></div>`).join('');
@@ -252,6 +328,20 @@ function setStatus(el, html, isError = false) {
 const liveStatus = (auto) => `<span class="live ${auto ? '' : 'paused'}">${auto ? 'LIVE' : 'FAHRPLAN'}</span>
   <span class="status-right"><span class="ver">Version ${APP_VERSION}</span><span>Stand ${secFmt.format(new Date())}</span></span>`;
 const fromLocalInput = (v) => (v ? new Date(v) : new Date());
+
+// ---------- Standort (2 Minuten gemerkt, damit nicht ständig neu gefragt wird) ----------
+let lastPos = null;
+function currentPosition() {
+  if (lastPos && Date.now() - lastPos.t < 120000) return Promise.resolve(lastPos);
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('Standort wird von diesem Browser nicht unterstützt.')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now() }; resolve(lastPos); },
+      () => reject(new Error('Standort nicht verfügbar oder nicht freigegeben.')),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
 
 // ---------- Haltestellen-Eingabe mit Vorschlägen ----------
 function stationInput(container, { placeholder, value = '', onSelect, autofocus = false, label, dot = '' }) {
@@ -287,7 +377,33 @@ function stationInput(container, { placeholder, value = '', onSelect, autofocus 
     const seen = new Set();
     const merged = [...getFavs().stations, ...store.get('recent', [])].filter((l) => !seen.has(l.lid) && seen.add(l.lid));
     show(merged.slice(0, 8), 'Favoriten & zuletzt');
+    // Ganz oben: Haltestellen in der Nähe (per Standort)
+    if ('geolocation' in navigator) {
+      list.insertAdjacentHTML('afterbegin', `<li class="ac-near" data-near="1">${ICON.pin}<span>Haltestellen in meiner Nähe</span></li>`);
+      list.hidden = false;
+    }
   }
+  // Standort ermitteln und nächste Haltestellen in der Liste anzeigen
+  let locating = false;
+  async function showNearby() {
+    locating = true;
+    showMessage('📍 Standort wird ermittelt …');
+    try {
+      const pos = await currentPosition();
+      const res = await api.nearbyStations(pos.lat, pos.lon);
+      if (res.length) show(res, 'In der Nähe'); else showMessage('Keine Haltestelle im Umkreis von 2 km.');
+    } catch (e) {
+      showMessage(e.message || 'Standort nicht verfügbar oder nicht freigegeben.');
+    } finally {
+      locating = false;
+      list.hidden = false;
+    }
+  }
+  // Klick außerhalb schließt die Liste (falls das Feld durch die Standortabfrage den Fokus verloren hat)
+  document.addEventListener('pointerdown', (e) => {
+    if (!container.isConnected) return;
+    if (!container.contains(e.target) && document.activeElement !== input) list.hidden = true;
+  });
   function mark() {
     $$('li[data-i]', list).forEach((li) => li.setAttribute('aria-selected', String(+li.dataset.i === active)));
   }
@@ -318,10 +434,13 @@ function stationInput(container, { placeholder, value = '', onSelect, autofocus 
     }, 250);
   });
   input.addEventListener('focus', () => {
-    if (input.value.trim().length < 2) suggestions(); else input.select();
+    // Auch bei ausgefülltem Feld Vorschläge zeigen; Text markieren, damit Tippen ihn ersetzt
+    suggestions();
+    if (input.value) input.select();
   });
-  input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 150));
+  input.addEventListener('blur', () => setTimeout(() => { if (!locating) list.hidden = true; }, 150));
   list.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-near]')) { e.preventDefault(); showNearby(); return; }
     const li = e.target.closest('li[data-i]');
     if (!li) return;
     e.preventDefault();
@@ -395,6 +514,7 @@ function renderBoard(params) {
       out.innerHTML = items.length
         ? `<div class="card"><ul class="deps">${items.map(depRow).join('')}</ul></div>`
         : '<div class="empty"><span class="big-ico">🌙</span>Keine Fahrten im gewählten Zeitraum.</div>';
+      restoreTrips(out);
       setStatus(status, liveStatus(!when));
     } catch (e) {
       setStatus(status, esc(e.message), true);
@@ -686,18 +806,45 @@ function renderHome() {
       <p class="hint" id="share-out" style="text-align:center"></p>` : ''}
     ${hasFavs && presetsMissing() ? '<button class="link-btn" id="presets" style="width:100%">Standard-Favoriten wiederherstellen</button>' : ''}`;
 
+  // Stationen: auf-/zuklappbar, standardmäßig zu; geöffnete werden gemerkt
+  const openSt = new Set(store.get('openStations', []));
   const stEl = $('#fav-st');
   if (stEl) {
-    stEl.innerHTML = favs.stations.map((s, i) => `
-      <div class="card fav">
+    stEl.innerHTML = favs.stations.map((s, i) => {
+      const open = openSt.has(s.lid);
+      return `
+      <div class="card fav st-fav ${open ? 'open' : ''}" data-stcard="${i}">
         <div class="fav-head">
-          <span class="ico">${ICON.board}</span>
-          <a href="${href('/board', { lid: s.lid, name: s.name })}">${esc(s.name)}</a>
+          <button class="st-toggle" data-toggle-st="${i}" aria-expanded="${open}">
+            <span class="ico">${ICON.board}</span>
+            <span class="st-name">${esc(s.name)}</span>
+            <span class="st-chev" aria-hidden="true">⌄</span>
+          </button>
           <button class="rm" data-rm-st="${i}" title="Favorit entfernen" aria-label="Entfernen">✕</button>
         </div>
-        <div data-st="${i}">${skelRows(3)}</div>
-      </div>`).join('');
+        <div class="st-body" ${open ? '' : 'hidden'}>
+          <div data-st="${i}">${open ? skelRows(3) : ''}</div>
+          <a class="st-more" href="${href('/board', { lid: s.lid, name: s.name })}">Ganze Abfahrtstafel öffnen ›</a>
+        </div>
+      </div>`;
+    }).join('');
   }
+  $$('[data-toggle-st]').forEach((b) => b.addEventListener('click', () => {
+    const i = +b.dataset.toggleSt;
+    const s = favs.stations[i];
+    const card = $(`[data-stcard="${i}"]`);
+    const body = $('.st-body', card);
+    const nowOpen = !openSt.has(s.lid);
+    if (nowOpen) openSt.add(s.lid); else openSt.delete(s.lid);
+    store.set('openStations', [...openSt]);
+    card.classList.toggle('open', nowOpen);
+    b.setAttribute('aria-expanded', String(nowOpen));
+    body.hidden = !nowOpen;
+    if (nowOpen) {
+      $(`[data-st="${i}"]`).innerHTML = skelRows(3);
+      loadStations([i]).catch((e) => setStatus(status, esc(e.message), true));
+    }
+  }));
   $$('[data-rm-st]').forEach((b) => b.addEventListener('click', () => {
     const f = getFavs(); f.stations.splice(+b.dataset.rmSt, 1); saveFavs(f); renderHome();
   }));
@@ -740,19 +887,27 @@ function renderHome() {
   }
   if (!showSt) favs.routes.forEach((_, i) => bindRouteCard(i));
 
-  // Nur die sichtbare Gruppe laden
+  // Nächste 8 Abfahrten für die angegebenen (aufgeklappten) Stationen laden
+  async function loadStations(indices) {
+    if (!indices.length) return;
+    const res = await api.departuresMulti(indices.map((i) => favs.stations[i].lid), { max: 8, duration: 180 });
+    res.forEach((r, k) => {
+      const el = $(`[data-st="${indices[k]}"]`);
+      if (!el) return;
+      el.innerHTML = r.error ? `<div class="note">${esc(r.error.message)}</div>`
+        : r.items.length ? `<ul class="deps">${r.items.map(depRow).join('')}</ul>`
+          : '<div class="note">Keine Abfahrten in den nächsten 3 Stunden.</div>';
+      restoreTrips(el);
+    });
+    setStatus(status, liveStatus(true));
+  }
+
+  // Nur die sichtbare Gruppe laden (bei Stationen nur die aufgeklappten)
   async function load() {
     const tasks = [];
     if (showSt && favs.stations.length) {
-      tasks.push(api.departuresMulti(favs.stations.map((s) => s.lid), { max: 4 }).then((res) => {
-        res.forEach((r, i) => {
-          const el = $(`[data-st="${i}"]`);
-          if (!el) return;
-          el.innerHTML = r.error ? `<div class="note">${esc(r.error.message)}</div>`
-            : r.items.length ? `<ul class="deps">${r.items.map(depRow).join('')}</ul>`
-              : '<div class="note">Keine Abfahrten in den nächsten 90 Minuten.</div>';
-        });
-      }));
+      const openIdx = favs.stations.map((s, i) => (openSt.has(s.lid) ? i : -1)).filter((i) => i >= 0);
+      if (openIdx.length) tasks.push(loadStations(openIdx));
     }
     if (!showSt && favs.routes.length) tasks.push(loadRoutes(favs.routes.map((_, i) => i)));
     try {
@@ -803,6 +958,65 @@ function renderHome() {
       outEl.innerHTML = `<input class="time-input" style="width:100%" readonly value="${esc(url)}" onclick="this.select()">`;
     }
   });
+}
+
+// ---------- Ansicht: Info & Impressum ----------
+function renderInfo() {
+  document.title = 'Info & Impressum · Öffi Live';
+  main.innerHTML = `
+    <div class="greet" style="margin-bottom:16px"><h1>Info & Impressum</h1><p>Öffi Live · Version ${APP_VERSION}</p></div>
+
+    <section class="card pad info">
+      <h2>Was ist Öffi Live?</h2>
+      <p>Eine schlanke Web-App für <b>Echtzeit-Abfahrten und Verbindungen</b> von Bahn, Bus und Straßenbahn in Österreich –
+      mit Verspätungen, Ausfällen, Gleiswechseln und Favoriten. Sie läuft im Browser und lässt sich am Handy wie eine App installieren.</p>
+    </section>
+
+    <section class="card pad info">
+      <h2>So funktioniert's</h2>
+      <div class="arch">
+        <div class="arch-box"><b>📱 Handy</b><span>App läuft lokal im Browser</span></div>
+        <div class="arch-arrow">⇅</div>
+        <div class="arch-row">
+          <div class="arch-box"><b>GitHub Pages</b><span>liefert die App-Dateien</span></div>
+          <div class="arch-box"><b>Cloudflare Worker</b><span>leitet Fahrplan-Abfragen weiter</span></div>
+        </div>
+        <div class="arch-arrow">⇅</div>
+        <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
+      </div>
+      <ul class="info-list">
+        <li><b>Frontend:</b> Progressive Web App (HTML, CSS, JavaScript ohne Frameworks), installierbar, Hell-/Dunkelmodus, automatische Updates über einen Service Worker.</li>
+        <li><b>Hosting:</b> statische Dateien auf GitHub Pages – kein eigener Server, keine Datenbank.</li>
+        <li><b>Proxy:</b> ein Cloudflare Worker reicht ausschließlich lesende Fahrplan-Abfragen an die ÖBB weiter. Nötig, weil Browser fremde Schnittstellen aus Sicherheitsgründen (CORS) nicht direkt abfragen dürfen. Zugriff nur von dieser Seite erlaubt.</li>
+        <li><b>Daten:</b> ÖBB-Fahrplanauskunft (HAFAS-Schnittstelle, wie in der ÖBB-App „Scotty“) – österreichweit inkl. Regionalbus und Straßenbahn, mit Echtzeit.</li>
+        <li><b>Kosten:</b> 0 € – GitHub Pages und Cloudflare Workers im Gratis-Tarif.</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>Datenschutz</h2>
+      <ul class="info-list">
+        <li>Keine Benutzerkonten, keine Cookies, kein Tracking, keine Werbung.</li>
+        <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert.</li>
+        <li>Fahrplan-Abfragen (Haltestellen, Zeiten) laufen über den Cloudflare Worker an die ÖBB. Der Standort wird nur verwendet, wenn „Haltestellen in meiner Nähe“ angetippt wird, und nur für diese Suche übermittelt.</li>
+        <li>Die Schriftart wird von Google Fonts geladen; dabei wird die IP-Adresse an Google übertragen.</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>Haftungsausschluss</h2>
+      <p>Alle Angaben ohne Gewähr. Öffi Live ist ein <b>privates, nicht-kommerzielles Projekt</b> und steht in keiner Verbindung zur ÖBB
+      oder zu Verkehrsverbünden. Die Daten stammen aus einer öffentlich zugänglichen, aber nicht offiziell für Drittanbieter freigegebenen Schnittstelle
+      und können jederzeit ausfallen. Für wichtige Fahrten bitte zusätzlich die offiziellen Kanäle der Verkehrsunternehmen nutzen.</p>
+    </section>
+
+    <section class="card pad info">
+      <h2>Impressum</h2>
+      <p>Privates, nicht-kommerzielles Projekt ohne Gewinnabsicht.<br>
+      Betreiber: <span class="hint">[Name und Ort eintragen]</span><br>
+      Kontakt: <span class="hint">[E-Mail eintragen]</span></p>
+      <p class="hint">Quellcode: <a class="link-inline" href="https://github.com/mschutting78/oeffi-live" target="_blank" rel="noopener">github.com/mschutting78/oeffi-live</a></p>
+    </section>`;
 }
 
 // ---------- Ansicht: Favoriten übernehmen ----------

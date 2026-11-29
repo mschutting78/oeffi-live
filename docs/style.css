@@ -281,6 +281,9 @@ main {
 .ac-list li { padding: 12px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
 .ac-list li[aria-selected="true"], .ac-list li[data-i]:hover { background: var(--card-2); }
 .ac-list li small { color: var(--muted); }
+.ac-list li.ac-near { justify-content: flex-start; gap: 10px; color: var(--accent); font-weight: 700; border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; margin-bottom: 4px; }
+.ac-list li.ac-near:hover { background: var(--card-2); }
+.ac-near svg { width: 18px !important; height: 18px !important; stroke: var(--accent) !important; flex: 0 0 auto; }
 .ac-label { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; cursor: default !important; padding: 8px 12px 4px !important; }
 
 /* ============ Linien-Abzeichen ============ */
@@ -334,6 +337,28 @@ main {
 @keyframes blink { 50% { opacity: .45; } }
 
 .dep.is-cncl { opacity: .7; }
+
+/* Antippbare Abfahrt + Fahrtverlauf */
+.dep[data-jid] { cursor: pointer; transition: background .15s; }
+.dep[data-jid]:active, .dep.trip-open { background: var(--card-2); }
+.trip { list-style: none; padding: 4px 14px 12px 14px; background: var(--card-2); border-top: 0; animation: fade .2s ease; }
+.trip-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 2px 0 6px 26px; }
+.trip-stops { list-style: none; margin: 0; padding: 0 0 0 26px; position: relative; }
+.trip-stops::before { content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--lc, var(--faint)); opacity: .8; }
+.trip-stops li { position: relative; display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: baseline; padding: 5px 0; }
+.trip-stops li::before {
+  content: ""; position: absolute; left: -22px; top: 10px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--bg); border: 3px solid var(--lc, var(--faint));
+}
+.trip-stops .tm { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.trip-stops .tm b { font-size: 14px; font-weight: 800; }
+.trip-stops .nm { font-size: 14px; font-weight: 600; min-width: 0; }
+.trip-stops li.is-cncl .nm { text-decoration: line-through; color: var(--muted); }
+.trip-rest { margin-top: 0; }
+.trip-rest::before { top: 0; }
+.trip-more { display: block; margin: 6px 0 0 26px; border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 13px; padding: 6px 0; text-align: left; }
+.trip .note { padding: 8px 0 4px 26px; }
+.trip-load .skel { border-top: 0; padding: 8px 0; }
 .dep.is-cncl .dep-dir { text-decoration: line-through; text-decoration-color: var(--bad); }
 
 details.msg { margin-top: 6px; font-size: 12.5px; }
@@ -395,6 +420,21 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .fav-head .rm { width: 34px; height: 34px; border: 0; background: none; color: var(--faint); border-radius: 10px; font-size: 16px; }
 .fav-head .rm:hover { background: var(--card-2); color: var(--bad); }
 .fav .note { padding: 14px; color: var(--muted); font-size: 13px; }
+
+/* Aufklappbare Stationen in den Favoriten */
+.st-fav .fav-head { border-bottom: 0; padding: 6px 8px 6px 6px; }
+.st-fav.open .fav-head { border-bottom: 1px solid var(--border); }
+.st-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  border: 0; background: none; padding: 6px 4px 6px 8px; min-height: 48px; text-align: left; border-radius: 12px;
+}
+.st-toggle:active { background: var(--card-2); }
+.st-name { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-chev { color: var(--faint); font-size: 18px; line-height: 1; transition: transform .25s; padding: 0 4px; }
+.st-fav.open .st-chev { transform: rotate(180deg); color: var(--accent); }
+.st-body { animation: fade .2s ease; }
+.st-more { display: block; padding: 12px 14px; border-top: 1px solid var(--border); color: var(--accent); font-weight: 700; font-size: 13.5px; text-align: center; }
+.group-body .st-fav + .st-fav { margin-top: 10px; }
 .route-title { display: flex; flex-direction: column; line-height: 1.25; }
 .route-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .route-title .to { color: var(--muted); font-weight: 600; font-size: 14px; }
@@ -506,6 +546,25 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .leg.walk { color: var(--muted); font-size: 13px; font-weight: 500; padding: 8px 0 8px 22px; }
 .leg.walk::before { content: ""; position: absolute; left: 5px; top: 4px; bottom: 4px; width: 3px; background: repeating-linear-gradient(var(--faint) 0 3px, transparent 3px 7px); }
 .pager { display: flex; justify-content: center; margin: 12px 0; }
+
+/* ============ Info & Impressum ============ */
+.foot-link { display: inline-block; margin-top: 6px; padding: 6px 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
+.info + .info { margin-top: 12px; }
+.info h2 { margin: 0 0 8px; font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.info p { margin: 0 0 8px; color: var(--text); font-size: 14px; line-height: 1.55; }
+.info p:last-child { margin-bottom: 0; }
+.info-list { margin: 12px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
+.info-list li + li { margin-top: 6px; }
+.link-inline { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.arch { display: grid; gap: 6px; justify-items: stretch; margin-top: 4px; }
+.arch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.arch-box {
+  display: flex; flex-direction: column; gap: 2px; text-align: center;
+  padding: 10px 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-2);
+}
+.arch-box b { font-size: 13.5px; }
+.arch-box span { font-size: 12px; color: var(--muted); }
+.arch-arrow { text-align: center; color: var(--accent); font-weight: 800; font-size: 16px; line-height: 1; }
 
 /* ============ Lade-Skelett ============ */
 .skel { padding: 14px; display: grid; grid-template-columns: 52px 1fr 44px; gap: 12px; align-items: center; border-top: 1px solid var(--border); }
