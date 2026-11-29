@@ -724,6 +724,10 @@ function renderHome() {
       if (tasks.length) setStatus(status, liveStatus(true));
     } catch (e) {
       setStatus(status, esc(e.message), true);
+      // Lade-Platzhalter, die noch stehen, durch einen Hinweis ersetzen
+      $$('[data-st], [data-rt]').forEach((el) => {
+        if (el.querySelector('.skel')) el.innerHTML = '<div class="note">Daten derzeit nicht verfügbar.</div>';
+      });
     }
   }
   if (hasFavs) {
