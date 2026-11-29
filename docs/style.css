@@ -4,6 +4,7 @@
   --bg2: #e9ebf2;
   --card: #ffffff;
   --card-2: #f6f7fa;
+  --pop: #ffffff;
   --border: rgba(15, 20, 35, .08);
   --text: #12151c;
   --muted: #6b7280;
@@ -33,6 +34,7 @@
     --bg2: #0d0f15;
     --card: rgba(255, 255, 255, .045);
     --card-2: rgba(255, 255, 255, .07);
+    --pop: #14171e;
     --border: rgba(255, 255, 255, .08);
     --text: #eef1f7;
     --muted: #9099a8;
@@ -57,6 +59,7 @@
   --bg2: #0d0f15;
   --card: rgba(255, 255, 255, .045);
   --card-2: rgba(255, 255, 255, .07);
+  --pop: #14171e;
   --border: rgba(255, 255, 255, .08);
   --text: #eef1f7;
   --muted: #9099a8;
@@ -188,6 +191,8 @@ main {
 }
 .card + .card { margin-top: 12px; }
 .pad { padding: 14px; }
+/* Kästen mit Suchfeld: Vorschlagsliste darf über den Rand hinausragen */
+.card.pad { overflow: visible; position: relative; z-index: 15; }
 .section-title {
   display: flex; align-items: center; justify-content: space-between;
   font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
@@ -268,7 +273,7 @@ main {
 .ac-list {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 40;
   list-style: none; margin: 0; padding: 6px;
-  background: var(--bg2); border: 1px solid var(--border); border-radius: 16px;
+  background: var(--pop); border: 1px solid var(--border); border-radius: 16px;
   box-shadow: 0 24px 50px -12px rgba(0, 0, 0, .5); max-height: 340px; overflow: auto;
 }
 .ac-list li { padding: 12px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
