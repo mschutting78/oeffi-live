@@ -1,8 +1,9 @@
-// Adresse des Cloudflare Workers nach dem Deploy hier eintragen (mit /api am Ende).
-// Beispiel: 'https://oeffi-live.deinname.workers.dev/api'
+// Adresse des Cloudflare Workers (mit /api am Ende) – wird nur auf GitHub Pages verwendet.
 const WORKER_URL = 'https://oeffi-live.markus-schutting.workers.dev/api';
 
-const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+// Auf GitHub Pages (…github.io) geht es über den Worker.
+// Auf der eigenen Domain (oeffi.schutting.win) und lokal liefert derselbe Server auch /api.
+const onGitHubPages = location.hostname.endsWith('.github.io');
 
-export const API_URL = isLocal ? '/api' : WORKER_URL;
+export const API_URL = onGitHubPages ? WORKER_URL : '/api';
 export const REFRESH_SECONDS = 30;

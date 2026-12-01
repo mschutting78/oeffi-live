@@ -7,12 +7,20 @@
  *  - ergänzt die Client-Kennung und leitet an die ÖBB-HAFAS-Schnittstelle weiter
  *  - setzt CORS-Header, damit die GitHub-Pages-Seite die Antwort lesen darf
  *
+ *  - unter einer eigenen Domain (z. B. oeffi.schutting.win) zusätzlich die App selbst ausliefern:
+ *    alle GET-Anfragen außer /api werden 1:1 von GitHub Pages geholt (APP_ORIGIN).
+ *    Die App fragt dort /api auf derselben Adresse ab (kein CORS nötig).
+ *
  * Einstellungen (Cloudflare → Worker → Settings → Variables):
  *  ALLOWED_ORIGINS  z. B. "https://deinname.github.io,http://localhost:8787"
- *                   (leer oder "*" = alle Seiten dürfen zugreifen)
+ *                   (leer oder "*" = alle Seiten dürfen zugreifen).
+ *                   Die eigene Adresse des Workers ist immer erlaubt.
  */
 
 const ENDPOINT = 'https://fahrplan.oebb.at/bin/mgate.exe';
+
+// Woher die App-Dateien kommen (GitHub Pages)
+const APP_ORIGIN = 'https://mschutting78.github.io/oeffi-live';
 
 const HAFAS_BASE = {
   lang: 'de',
@@ -35,6 +43,7 @@ const MAX_BODY_BYTES = 20000;
 
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
+  const self = new URL(request.url).origin;
   const allowed = (env.ALLOWED_ORIGINS || '*')
     .split(',')
     .map((s) => s.trim())
@@ -49,11 +58,28 @@ function corsHeaders(request, env) {
     headers['Access-Control-Allow-Origin'] = '*';
     return { headers, ok: true };
   }
-  if (allowed.includes(origin)) {
+  if (allowed.includes(origin) || origin === self) {
     headers['Access-Control-Allow-Origin'] = origin;
     return { headers, ok: true };
   }
   return { headers, ok: false };
+}
+
+// App-Dateien von GitHub Pages holen und unverändert weitergeben
+async function serveApp(request, url) {
+  const path = url.pathname === '/' ? '/' : url.pathname;
+  const upstream = await fetch(APP_ORIGIN + path + url.search, {
+    method: request.method,
+    headers: { Accept: request.headers.get('Accept') || '*/*' },
+    redirect: 'follow',
+  });
+  const headers = new Headers(upstream.headers);
+  // GitHub-spezifische Header, die hier nicht passen, entfernen
+  ['set-cookie', 'x-github-request-id', 'via', 'x-served-by', 'x-cache', 'x-cache-hits', 'x-timer', 'x-fastly-request-id']
+    .forEach((h) => headers.delete(h));
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  return new Response(upstream.body, { status: upstream.status, headers });
 }
 
 function json(data, status, headers) {
@@ -72,8 +98,16 @@ export default {
       return new Response(null, { status: cors.ok ? 204 : 403, headers: cors.headers });
     }
 
-    if (url.pathname === '/' && request.method === 'GET') {
+    const onWorkersDev = url.hostname.endsWith('.workers.dev');
+
+    // workers.dev-Adresse: nur Statusmeldung (wie bisher)
+    if (onWorkersDev && url.pathname === '/' && request.method === 'GET') {
       return json({ ok: true, service: 'oeffi-live-proxy' }, 200, cors.headers);
+    }
+
+    // Eigene Domain: App-Dateien ausliefern
+    if (!onWorkersDev && url.pathname !== '/api' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return serveApp(request, url);
     }
 
     if (url.pathname !== '/api' || request.method !== 'POST') {
