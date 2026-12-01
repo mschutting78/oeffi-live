@@ -1,4 +1,4 @@
-﻿import * as api from './hafas.js';
+import * as api from './hafas.js';
 import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
