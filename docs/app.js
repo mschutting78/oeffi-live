@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -803,16 +803,29 @@ function miniJourneys(r, link) {
     </a>`).join('');
 }
 
+// Verbindungen: auf-/zuklappbar wie Stationen, standardmäßig zu; geöffnete werden gemerkt
+const isRouteOpen = (r) => store.get('openRoutes', []).includes(routeKey(r));
+function setRouteOpen(r, open) {
+  const list = store.get('openRoutes', []).filter((k) => k !== routeKey(r));
+  if (open) list.push(routeKey(r));
+  store.set('openRoutes', list);
+}
+
 function routeCardHtml(r, i) {
   const st = getRouteState(r);
   const eff = effectiveRoute(r, st);
+  const open = isRouteOpen(r);
   return `
-    <div class="card fav" data-route="${i}">
+    <div class="card fav st-fav ${open ? 'open' : ''}" data-route="${i}">
       <div class="fav-head">
-        <span class="ico">${ICON.route}</span>
-        <a href="${routeHref(eff)}" class="route-title"><span>${esc(eff.from.name)}</span><span class="to">→ ${esc(eff.to.name)}</span></a>
+        <button class="st-toggle" data-toggle-rt="${i}" aria-expanded="${open}">
+          <span class="ico">${ICON.route}</span>
+          <span class="route-title st-name"><span>${esc(eff.from.name)}</span><span class="to">→ ${esc(eff.to.name)}</span></span>
+          <span class="st-chev" aria-hidden="true">⌄</span>
+        </button>
         <button class="rm" data-rm-rt="${i}" title="Favorit entfernen" aria-label="Entfernen">✕</button>
       </div>
+      <div class="st-body" ${open ? '' : 'hidden'}>
       <div class="fav-opts">
         <button class="opt" data-rev="${i}" aria-pressed="${st.rev}">⇄ ${st.rev ? 'Rückfahrt' : 'Hinfahrt'}</button>
         ${r.alt ? `
@@ -822,7 +835,9 @@ function routeCardHtml(r, i) {
             <span class="switch-label">${esc(altLabel(r))}</span>
           </label>` : ''}
       </div>
-      <div data-rt="${i}">${skelRows(2)}</div>
+      <div data-rt="${i}">${open ? skelRows(2) : ''}</div>
+      <a class="st-more" href="${routeHref(eff)}">Alle Verbindungen öffnen ›</a>
+      </div>
     </div>`;
 }
 
@@ -936,6 +951,7 @@ function renderHome() {
   const status = $('#status');
 
   async function loadRoutes(indices) {
+    if (!indices.length) return;
     const routes = indices.map((i) => effectiveRoute(favs.routes[i]));
     const res = await api.journeysMulti(routes, { results: 3 });
     res.forEach((r, k) => {
@@ -954,9 +970,22 @@ function renderHome() {
     const card = $(`[data-route="${i}"]`);
     card.outerHTML = routeCardHtml(r, i);
     bindRouteCard(i);
-    loadRoutes([i]).catch((e) => setStatus(status, esc(e.message), true));
+    if (isRouteOpen(r)) loadRoutes([i]).catch((e) => setStatus(status, esc(e.message), true));
   }
   function bindRouteCard(i) {
+    $(`[data-toggle-rt="${i}"]`)?.addEventListener('click', (e) => {
+      const r = favs.routes[i];
+      const card = $(`[data-route="${i}"]`);
+      const nowOpen = !isRouteOpen(r);
+      setRouteOpen(r, nowOpen);
+      card.classList.toggle('open', nowOpen);
+      e.currentTarget.setAttribute('aria-expanded', String(nowOpen));
+      $('.st-body', card).hidden = !nowOpen;
+      if (nowOpen) {
+        $(`[data-rt="${i}"]`).innerHTML = skelRows(2);
+        loadRoutes([i]).catch((err) => setStatus(status, esc(err.message), true));
+      }
+    });
     $(`[data-rev="${i}"]`)?.addEventListener('click', () => updateRouteCard(i, { rev: !getRouteState(favs.routes[i]).rev }));
     $(`[data-alt="${i}"]`)?.addEventListener('change', (e) => updateRouteCard(i, { alt: e.target.checked }));
     $(`[data-rm-rt="${i}"]`)?.addEventListener('click', () => {
@@ -987,7 +1016,10 @@ function renderHome() {
       const openIdx = favs.stations.map((s, i) => (openSt.has(s.lid) ? i : -1)).filter((i) => i >= 0);
       if (openIdx.length) tasks.push(loadStations(openIdx));
     }
-    if (!showSt && favs.routes.length) tasks.push(loadRoutes(favs.routes.map((_, i) => i)));
+    if (!showSt && favs.routes.length) {
+      const openIdx = favs.routes.map((r, i) => (isRouteOpen(r) ? i : -1)).filter((i) => i >= 0);
+      if (openIdx.length) tasks.push(loadRoutes(openIdx));
+    }
     try {
       await Promise.all(tasks);
       if (tasks.length) setStatus(status, liveStatus(true));
