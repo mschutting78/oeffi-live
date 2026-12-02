@@ -33,6 +33,8 @@ Browser ──► Cloudflare Worker (oeffi.schutting.win) ──► GitHub Pages
 
 ## App ändern und veröffentlichen
 1. Dateien in `docs/` ändern. In `docs/app.js` `APP_VERSION` und in `docs/sw.js` `CACHE` gemeinsam hochzählen.
+   Versionsschema **Haupt.Neben**: kleine Änderung (Text, Optik, Fehlerbehebung) → Nebenversion (`24.1` → `24.2`);
+   große Änderung (neue Funktion, Umbau) → neue Hauptversion (`24.2` → `25`).
 2. `git commit` und `git push` – nach ca. 30 Sekunden ist die neue Version auf beiden Adressen online.
    Installierte Apps holen sie sich beim nächsten Öffnen selbst.
 

@@ -2,8 +2,10 @@ import * as api from './hafas.js';
 import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
-// Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 24;
+// Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
+//  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
+//  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
+const APP_VERSION = '24.1';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1150,7 +1152,8 @@ function renderInfo() {
         <li><b>Konto-Synchronisierung:</b> Der Pfad <code>/me</code> ist durch Cloudflare Access geschützt (Anmeldung nur für freigeschaltete E-Mail-Adressen).
         Access schickt ein signiertes Token (JWT) mit; der Worker prüft die Signatur selbst mit den öffentlichen Schlüsseln von Cloudflare
         und speichert die Favoriten im Schlüssel-Wert-Speicher Cloudflare KV. Beim ersten Anmelden werden Gerät und Konto zusammengeführt.</li>
-        <li><b>Updates:</b> Ein Service Worker hält die App offline bereit und prüft bei jedem Öffnen auf eine neue Version (Versionsnummer unten).
+        <li><b>Updates:</b> Ein Service Worker hält die App offline bereit und prüft bei jedem Öffnen auf eine neue Version (Versionsnummer unten, Schema „Haupt.Neben“: kleine Änderungen
+        erhöhen die Nebenversion, z. B. 24.1 → 24.2; große Neuerungen die Hauptversion, z. B. 25).
         Ist eine da, lädt sich die App einmal selbst neu.</li>
         <li><b>Veröffentlichen:</b> App-Änderungen per <code>git push</code> zu GitHub (nach ca. 30 Sekunden online).
         Worker-Änderungen mit Wrangler, dem Kommandozeilen-Tool von Cloudflare: im Ordner <code>worker</code> den Befehl
