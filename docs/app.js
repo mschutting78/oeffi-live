@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1091,28 +1091,64 @@ function renderInfo() {
     <section class="card pad info">
       <h2>So funktioniert's</h2>
       <div class="arch">
-        <div class="arch-box"><b>📱 Handy</b><span>App läuft lokal im Browser</span></div>
+        <div class="arch-box"><b>📱 Handy / Browser</b><span>App läuft lokal (PWA)</span></div>
+        <div class="arch-arrow">⇅</div>
+        <div class="arch-box"><b>Cloudflare Worker · oeffi.schutting.win</b><span>liefert die App aus, leitet Fahrplan-Abfragen weiter, speichert Favoriten</span></div>
         <div class="arch-arrow">⇅</div>
         <div class="arch-row">
-          <div class="arch-box"><b>GitHub Pages</b><span>liefert die App-Dateien</span></div>
-          <div class="arch-box"><b>Cloudflare Worker</b><span>leitet Fahrplan-Abfragen weiter</span></div>
+          <div class="arch-box"><b>GitHub</b><span>Quellcode + App-Dateien (Pages)</span></div>
+          <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
         </div>
-        <div class="arch-arrow">⇅</div>
-        <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
+        <div class="arch-arrow">+</div>
+        <div class="arch-row">
+          <div class="arch-box"><b>Cloudflare Access</b><span>Anmeldung (nur /me)</span></div>
+          <div class="arch-box"><b>Cloudflare KV</b><span>gespeicherte Favoriten</span></div>
+        </div>
       </div>
       <ul class="info-list">
-        <li><b>Frontend:</b> Progressive Web App (HTML, CSS, JavaScript ohne Frameworks), installierbar, Hell-/Dunkelmodus, automatische Updates über einen Service Worker.</li>
-        <li><b>Hosting:</b> statische Dateien auf GitHub Pages – kein eigener Server, keine Datenbank.</li>
-        <li><b>Proxy:</b> ein Cloudflare Worker reicht ausschließlich lesende Fahrplan-Abfragen an die ÖBB weiter. Nötig, weil Browser fremde Schnittstellen aus Sicherheitsgründen (CORS) nicht direkt abfragen dürfen. Zugriff nur von dieser Seite erlaubt.</li>
-        <li><b>Daten:</b> ÖBB-Fahrplanauskunft (HAFAS-Schnittstelle, wie in der ÖBB-App „Scotty“) – österreichweit inkl. Regionalbus und Straßenbahn, mit Echtzeit.</li>
-        <li><b>Kosten:</b> 0 € – GitHub Pages und Cloudflare Workers im Gratis-Tarif.</li>
+        <li><b>Frontend:</b> Progressive Web App aus HTML, CSS und JavaScript ohne Frameworks (ca. 1.600 Zeilen JavaScript und 600 Zeilen CSS, dazu ca. 280 Zeilen Worker-Code).
+        Installierbar, Vollbild, Hell-/Dunkelmodus, Favoriten im Browser-Speicher (localStorage).</li>
+        <li><b>Hosting:</b> Die App-Dateien liegen auf GitHub (GitHub Pages). Unter der eigenen Domain reicht der Cloudflare Worker sie
+        unverändert durch – so gibt es nur eine Quelle, und ein <code>git push</code> aktualisiert beide Adressen.</li>
+        <li><b>Proxy (Cloudflare Worker):</b> Browser dürfen fremde Schnittstellen aus Sicherheitsgründen nicht direkt abfragen (CORS).
+        Der Worker nimmt Abfragen der App entgegen, lässt nur lesende Fahrplan-Methoden zu (Stationssuche, Abfahrten, Verbindungen,
+        Fahrtverlauf) und leitet sie an die ÖBB weiter. Fremde Webseiten werden abgewiesen.</li>
+        <li><b>Daten:</b> ÖBB-Fahrplanauskunft über die HAFAS-Schnittstelle (dieselbe wie in der ÖBB-App „Scotty“) – österreichweit inkl.
+        Regionalbus und Straßenbahn, mit Echtzeit. Die Antworten werden in der App in einfache Objekte umgerechnet (Zeiten, Verspätungen, Gleise, Meldungen).</li>
+        <li><b>Konto-Synchronisierung:</b> Der Pfad <code>/me</code> ist durch Cloudflare Access geschützt (Anmeldung nur für freigeschaltete E-Mail-Adressen).
+        Access schickt ein signiertes Token (JWT) mit; der Worker prüft die Signatur selbst mit den öffentlichen Schlüsseln von Cloudflare
+        und speichert die Favoriten im Schlüssel-Wert-Speicher Cloudflare KV. Beim ersten Anmelden werden Gerät und Konto zusammengeführt.</li>
+        <li><b>Updates:</b> Ein Service Worker hält die App offline bereit und prüft bei jedem Öffnen auf eine neue Version (Versionsnummer unten).
+        Ist eine da, lädt sich die App einmal selbst neu.</li>
+        <li><b>Veröffentlichen:</b> App-Änderungen per <code>git push</code> zu GitHub (nach ca. 30 Sekunden online);
+        Worker-Änderungen per <code>wrangler deploy</code> (Kommandozeilen-Tool von Cloudflare).</li>
+        <li><b>Kosten:</b> 0 € für Betrieb – GitHub Pages, Cloudflare Workers, Access und KV im Gratis-Tarif; nur die Domain kostet.</li>
       </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>Was wir dabei gelernt haben</h2>
+      <ul class="info-list">
+        <li><b>CORS:</b> Eine Webseite darf nicht einfach Daten von einer fremden Adresse lesen – deshalb braucht es einen eigenen Server (Proxy) dazwischen.</li>
+        <li><b>Zwischenspeicher (Caching) gibt es auf mehreren Ebenen:</b> Browser, Service Worker und Cloudflare. Ein Update kam zuerst nicht an,
+        weil Cloudflare die Dateien 4 Stunden aufbewahrt hat. Lösung: bewusst steuern, was wie lange zwischengespeichert wird.</li>
+        <li><b>Zeichensätze:</b> Ein falsch eingelesenes UTF-8 macht aus „ü“ ein „Ã¼“ und zerstört Emojis. Werkzeuge müssen dieselbe Kodierung verwenden.</li>
+        <li><b>Anmeldung sicher prüfen:</b> Einem mitgeschickten Namen oder Header darf man nicht trauen – nur einem kryptografisch signierten Token, dessen Signatur geprüft wird.</li>
+        <li><b>Daten pro Adresse:</b> Browser-Speicher ist an die Adresse gebunden. Nach dem Umzug auf die eigene Domain waren die Favoriten deshalb „weg“ – daraus entstand die Konto-Synchronisierung.</li>
+        <li><b>Inoffizielle Schnittstellen</b> funktionieren, können sich aber jederzeit ändern – für ein echtes Produkt bräuchte man einen offiziellen Datenzugang.</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>Entstehung</h2>
+      <p>Konzept, Anforderungen und Tests: Markus Schutting. Programmiert mit Unterstützung der KI Claude (Anthropic) über Claude Code –
+      Schritt für Schritt im Dialog, von der ersten Idee bis zur eigenen Domain mit Anmeldung.</p>
     </section>
 
     <section class="card pad info">
       <h2>Datenschutz</h2>
       <ul class="info-list">
-        <li>Keine Benutzerkonten, keine Cookies, kein Tracking, keine Werbung.</li>
+        <li>Kein Tracking, keine Werbung. Ohne Anmeldung keine Cookies; nur bei der Konto-Anmeldung setzt Cloudflare Access ein Anmelde-Cookie.</li>
         <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert. Ausnahme: Wer sich für die
         Konto-Synchronisierung anmeldet (nur freigeschaltete Konten), dessen Favoriten werden zusätzlich bei Cloudflare gespeichert,
         verknüpft mit der E-Mail-Adresse.</li>

@@ -559,6 +559,7 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .info p:last-child { margin-bottom: 0; }
 .info-list { margin: 12px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
 .info-list li + li { margin-top: 6px; }
+.info code { font-size: 12.5px; padding: 1px 5px; border-radius: 5px; background: var(--card-2); border: 1px solid var(--border); }
 .link-inline { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .arch { display: grid; gap: 6px; justify-items: stretch; margin-top: 4px; }
 .arch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
