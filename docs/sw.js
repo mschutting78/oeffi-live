@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien offline bereit. Fahrplandaten werden nie zwischengespeichert.
 // Bei jeder Änderung an der App die Versionsnummer erhöhen (auch APP_VERSION in app.js).
-const CACHE = 'oeffi-live-v16';
+const CACHE = 'oeffi-live-v17';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'hafas.js', 'config.js', 'presets.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

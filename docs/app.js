@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -55,7 +55,7 @@ function getFavs() {
   const f = store.get('favs', {});
   return { stations: f.stations || [], routes: f.routes || [] };
 }
-const saveFavs = (f) => store.set('favs', f);
+const saveFavs = (f) => { store.set('favs', f); schedulePush(); };
 const isFavStation = (lid) => getFavs().stations.some((s) => s.lid === lid);
 function toggleFavStation(loc) {
   const f = getFavs();
@@ -96,6 +96,7 @@ function setRouteState(r, st) {
   const all = store.get('routeState', {});
   all[routeKey(r)] = st;
   store.set('routeState', all);
+  schedulePush();
 }
 function effectiveRoute(r, st = getRouteState(r)) {
   let a = st.alt && r.alt?.for === 'from' ? r.alt : r.from;
@@ -112,6 +113,59 @@ function altLabel(r) {
   while (i < a.length - 1 && i < o.length - 1 && a[i] === o[i]) i++;
   return `${a.slice(i).join(' ')} statt ${o.slice(i).join(' ')}`;
 }
+// ---------- Konto-Synchronisierung (nur auf eigener Domain, Anmeldung über Cloudflare Access) ----------
+const SYNC_AVAILABLE = !location.hostname.endsWith('.github.io');
+const syncInfo = () => store.get('sync', null); // { email, last, error }
+let pushTimer = null;
+
+async function syncFetch(method, body) {
+  const res = await fetch('/me/favs', {
+    method,
+    redirect: 'manual', // nicht angemeldet → Access leitet um → hier als "abgemeldet" erkennen
+    credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body,
+  });
+  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+    const e = new Error('Anmeldung abgelaufen – bitte erneut anmelden.');
+    e.code = 'AUTH';
+    throw e;
+  }
+  if (res.status === 503) throw new Error('Synchronisierung ist am Server noch nicht eingerichtet.');
+  if (!res.ok) throw new Error(`Synchronisierung fehlgeschlagen (${res.status}).`);
+  return res.json();
+}
+const syncPayload = () => JSON.stringify({ favs: getFavs(), routeState: store.get('routeState', {}) });
+function setSyncState(change) {
+  const s = syncInfo();
+  if (s) store.set('sync', { ...s, ...change });
+}
+async function pushSync() {
+  try {
+    await syncFetch('PUT', syncPayload());
+    setSyncState({ last: Date.now(), error: null });
+  } catch (e) {
+    setSyncState({ error: e.code === 'AUTH' ? 'auth' : 'net' });
+  }
+}
+// Änderungen kurz sammeln und dann hochladen
+function schedulePush() {
+  if (!SYNC_AVAILABLE || !syncInfo()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushSync, 800);
+}
+// Vom Server laden: Server-Stand gilt; ist dort noch nichts, wird der lokale Stand hochgeladen
+async function pullSync() {
+  const r = await syncFetch('GET');
+  if (r.data?.favs) {
+    store.set('favs', r.data.favs);
+    if (r.data.routeState) store.set('routeState', r.data.routeState);
+  } else {
+    await syncFetch('PUT', syncPayload());
+  }
+  store.set('sync', { email: r.email, last: Date.now(), error: null });
+}
+
 // Beim allerersten Start die Standard-Favoriten übernehmen
 if (!store.get('initialized', false)) {
   mergeFavs(PRESETS);
@@ -181,6 +235,7 @@ function render() {
   else if (path === '/route') renderRoute(params);
   else if (path === '/import') renderImport(params);
   else if (path === '/info') renderInfo();
+  else if (path === '/sync') renderSyncStart();
   else renderHome();
 }
 window.addEventListener('hashchange', render);
@@ -800,6 +855,7 @@ function renderHome() {
     <div class="section-title">In der Nähe</div>
     <button class="btn ghost block" id="near">${ICON.pin} Haltestellen in meiner Nähe</button>
     <div class="card" id="near-wrap" hidden><ul class="near-list" id="near-list" style="margin:0"></ul></div>
+    ${syncSectionHtml()}
     ${hasFavs ? `
       <div class="section-title">Teilen</div>
       <button class="btn ghost block" id="share">Favoriten-Link für Freunde erstellen</button>
@@ -849,6 +905,17 @@ function renderHome() {
     const f = getFavs(); f.stations.splice(+b.dataset.rmSt, 1); saveFavs(f); renderHome();
   }));
   $$('#presets').forEach((b) => b.addEventListener('click', () => { mergeFavs(PRESETS); renderHome(); }));
+  $('#sync-login')?.addEventListener('click', () => { location.href = '/me/login'; });
+  $('#sync-logout')?.addEventListener('click', () => {
+    if (!confirm('Synchronisierung auf diesem Gerät beenden? Die Favoriten bleiben hier gespeichert.')) return;
+    store.set('sync', null);
+    renderHome();
+  });
+  $('#sync-now')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await pullSync(); } catch (err) { setSyncState({ error: err.code === 'AUTH' ? 'auth' : 'net' }); }
+    renderHome();
+  });
   $$('.group-tabs button').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.group === group) return;
     store.set('homeGroup', b.dataset.group);
@@ -960,6 +1027,44 @@ function renderHome() {
   });
 }
 
+// ---------- Konto: Anzeige auf der Startseite + Rückkehr nach der Anmeldung ----------
+function syncSectionHtml() {
+  if (!SYNC_AVAILABLE) return '';
+  const s = syncInfo();
+  if (!s) {
+    return `
+      <div class="section-title">Konto</div>
+      <button class="btn ghost block" id="sync-login">☁️ Mit meinem Konto synchronisieren</button>
+      <p class="hint" style="text-align:center">Favoriten auf allen Geräten – nur für freigeschaltete Konten.</p>`;
+  }
+  const state = s.error === 'auth'
+    ? '<span style="color:var(--bad)">Anmeldung abgelaufen</span> · <a class="link-inline" href="/me/login">erneut anmelden</a>'
+    : s.error === 'net'
+      ? '<span style="color:var(--warn)">Zuletzt nicht erreichbar – wird beim nächsten Speichern erneut versucht</span>'
+      : `Zuletzt synchronisiert ${s.last ? `${dayFmt.format(new Date(s.last))} ${fmtTime(new Date(s.last))}` : '–'}`;
+  return `
+    <div class="section-title">Konto</div>
+    <div class="card pad sync-card">
+      <div class="sync-who">☁️ Angemeldet als <b>${esc(s.email)}</b></div>
+      <div class="hint">${state}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost" id="sync-now">Jetzt synchronisieren</button>
+        <button class="link-btn" id="sync-logout">Abmelden</button>
+      </div>
+    </div>`;
+}
+
+async function renderSyncStart() {
+  document.title = 'Anmeldung · Öffi Live';
+  main.innerHTML = '<div class="empty"><span class="big-ico">☁️</span>Favoriten werden synchronisiert …</div>';
+  try {
+    await pullSync();
+    go('/');
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><span class="big-ico">⚠️</span>${esc(e.message)}<br><a class="link-btn" href="#/">Zurück</a></div>`;
+  }
+}
+
 // ---------- Ansicht: Info & Impressum ----------
 function renderInfo() {
   document.title = 'Info & Impressum · Öffi Live';
@@ -997,7 +1102,9 @@ function renderInfo() {
       <h2>Datenschutz</h2>
       <ul class="info-list">
         <li>Keine Benutzerkonten, keine Cookies, kein Tracking, keine Werbung.</li>
-        <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert.</li>
+        <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert. Ausnahme: Wer sich für die
+        Konto-Synchronisierung anmeldet (nur freigeschaltete Konten), dessen Favoriten werden zusätzlich bei Cloudflare gespeichert,
+        verknüpft mit der E-Mail-Adresse.</li>
         <li>Fahrplan-Abfragen (Haltestellen, Zeiten) laufen über den Cloudflare Worker an die ÖBB. Der Standort wird nur verwendet, wenn „Haltestellen in meiner Nähe“ angetippt wird, und nur für diese Suche übermittelt.</li>
         <li>Die Schriftart wird von Google Fonts geladen; dabei wird die IP-Adresse an Google übertragen.</li>
       </ul>
@@ -1049,6 +1156,13 @@ function renderImport(params) {
 
 // ---------- Start ----------
 render();
+
+// Beim Start: angemeldet? Dann aktuellen Stand vom Konto holen und Startseite neu zeichnen.
+if (SYNC_AVAILABLE && syncInfo() && parseHash().path !== '/sync') {
+  pullSync()
+    .catch((e) => setSyncState({ error: e.code === 'AUTH' ? 'auth' : 'net' }))
+    .finally(() => { if ((parseHash().path || '/') === '/') render(); });
+}
 
 // Updates: beim Öffnen und beim Zurückkehren in die App nach neuer Version suchen.
 // Ist eine neue Version aktiv, lädt die App sich einmal automatisch neu.

@@ -547,6 +547,9 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .leg.walk::before { content: ""; position: absolute; left: 5px; top: 4px; bottom: 4px; width: 3px; background: repeating-linear-gradient(var(--faint) 0 3px, transparent 3px 7px); }
 .pager { display: flex; justify-content: center; margin: 12px 0; }
 
+/* ============ Konto-Synchronisierung ============ */
+.sync-card .sync-who { font-size: 14.5px; margin-bottom: 4px; word-break: break-all; }
+
 /* ============ Info & Impressum ============ */
 .foot-link { display: inline-block; margin-top: 6px; padding: 6px 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
 .info + .info { margin-top: 12px; }
