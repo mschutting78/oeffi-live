@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1147,6 +1147,24 @@ function renderInfo() {
       <h2>Entstehung</h2>
       <p>Konzept, Anforderungen und Tests: Markus Schutting. Programmiert mit Unterstützung der KI Claude (Anthropic) über Claude Code –
       Schritt für Schritt im Dialog, von der ersten Idee bis zur eigenen Domain mit Anmeldung.</p>
+    </section>
+
+    <section class="card pad info">
+      <h2>Favoriten-Link für Freunde</h2>
+      <p>Auf der Favoriten-Seite gibt es unten den Knopf <b>„Favoriten-Link für Freunde erstellen“</b>. Damit lassen sich die eigenen
+      Stationen und Verbindungen an andere weitergeben, ohne dass sie alles selbst suchen müssen.</p>
+      <ul class="info-list">
+        <li><b>So funktioniert's:</b> Die App packt die Favoriten (Namen und Kennungen der Haltestellen, inkl. Rückfahrt-/Startpunkt-Einstellungen)
+        in einen langen Link. Am Handy öffnet sich direkt das Teilen-Menü (z. B. WhatsApp), am PC wird der Link in die Zwischenablage kopiert.</li>
+        <li><b>Beim Empfänger:</b> Der Link öffnet die Seite „Favoriten übernehmen“ mit einer Liste. Erst nach Tippen auf <b>„Übernehmen“</b>
+        werden die Favoriten hinzugefügt – vorhandene Favoriten bleiben erhalten, doppelte werden übersprungen.</li>
+        <li><b>Kein Server beteiligt:</b> Die Favoriten stecken vollständig im Link selbst (Base64-kodiert, also nur umgewandelt, <b>nicht verschlüsselt</b>).
+        Es wird nichts hochgeladen oder gespeichert – wer den Link hat, kann die Haltestellen darin lesen.</li>
+        <li><b>Kein Abo:</b> Der Link ist eine einmalige Kopie. Spätere Änderungen an den eigenen Favoriten kommen beim Empfänger nicht an –
+        dafür einfach einen neuen Link erstellen.</li>
+        <li><b>Nur für dieselbe Adresse:</b> Ein Link von oeffi.schutting.win übernimmt die Favoriten auch dort. Zum Sichern der eigenen Favoriten
+        über mehrere Geräte gibt es zusätzlich die Konto-Synchronisierung (nur freigeschaltete Konten).</li>
+      </ul>
     </section>
 
     <section class="card pad info">
