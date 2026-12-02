@@ -2,8 +2,8 @@ import * as api from './hafas.js';
 import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
-// Bei jeder Ã„nderung erhÃ¶hen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 15;
+// Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
+const APP_VERSION = 16;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -17,7 +17,7 @@ const secFmt = new Intl.DateTimeFormat('de-AT', { hour: '2-digit', minute: '2-di
 const dayFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: TZ });
 const longDayFmt = new Intl.DateTimeFormat('de-AT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
 const hourFmt = new Intl.DateTimeFormat('de-AT', { hour: 'numeric', hourCycle: 'h23', timeZone: TZ });
-const fmtTime = (d) => (d ? timeFmt.format(d) : 'â€“');
+const fmtTime = (d) => (d ? timeFmt.format(d) : '–');
 // Dauer als hh:mm, z. B. 00:56 oder 02:14
 const fmtDur = (m) => (m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 const durHtml = (m) => (m == null ? '' : `<span class="dur" title="Fahrtdauer">${ICON.clock}${fmtDur(m)}</span>`);
@@ -103,7 +103,7 @@ function effectiveRoute(r, st = getRouteState(r)) {
   if (st.rev) [a, b] = [b, a];
   return { from: slim(a), to: slim(b) };
 }
-// "Klagenfurt Ramsauer StraÃŸe" statt "Klagenfurt Hbf" â†’ "Ramsauer StraÃŸe statt Hbf"
+// "Klagenfurt Ramsauer Straße" statt "Klagenfurt Hbf" → "Ramsauer Straße statt Hbf"
 function altLabel(r) {
   const orig = r.alt.for === 'to' ? r.to.name : r.from.name;
   const a = r.alt.name.split(' ');
@@ -112,7 +112,7 @@ function altLabel(r) {
   while (i < a.length - 1 && i < o.length - 1 && a[i] === o[i]) i++;
   return `${a.slice(i).join(' ')} statt ${o.slice(i).join(' ')}`;
 }
-// Beim allerersten Start die Standard-Favoriten Ã¼bernehmen
+// Beim allerersten Start die Standard-Favoriten übernehmen
 if (!store.get('initialized', false)) {
   mergeFavs(PRESETS);
   store.set('initialized', true);
@@ -193,21 +193,21 @@ function delayChip(ev) {
   if (!ev) return '';
   if (ev.cancelled) return '<span class="chip bad">Ausfall</span>';
   if (ev.delay == null) return '';
-  if (ev.delay <= 0) return `<span class="chip ok">${ev.delay < 0 ? fmtTime(ev.realtime) : 'pÃ¼nktlich'}</span>`;
-  return `<span class="chip ${ev.delay >= 5 ? 'bad' : 'warn'}">+${ev.delay}â€² Â· ${fmtTime(ev.realtime)}</span>`;
+  if (ev.delay <= 0) return `<span class="chip ok">${ev.delay < 0 ? fmtTime(ev.realtime) : 'pünktlich'}</span>`;
+  return `<span class="chip ${ev.delay >= 5 ? 'bad' : 'warn'}">+${ev.delay}′ · ${fmtTime(ev.realtime)}</span>`;
 }
 
 function rtLine(ev) {
   if (!ev) return '';
   if (ev.cancelled) return '<span style="color:var(--bad)">Ausfall</span>';
   if (ev.delay == null) return '';
-  if (ev.delay <= 0) return `<span style="color:var(--ok)">${ev.delay < 0 ? fmtTime(ev.realtime) : 'pÃ¼nktlich'}</span>`;
-  return `<span style="color:var(${ev.delay >= 5 ? '--bad' : '--warn'})">+${ev.delay}â€² Â· ${fmtTime(ev.realtime)}</span>`;
+  if (ev.delay <= 0) return `<span style="color:var(--ok)">${ev.delay < 0 ? fmtTime(ev.realtime) : 'pünktlich'}</span>`;
+  return `<span style="color:var(${ev.delay >= 5 ? '--bad' : '--warn'})">+${ev.delay}′ · ${fmtTime(ev.realtime)}</span>`;
 }
 
 function countdownHtml(ev) {
   if (!ev || (!ev.planned && !ev.realtime)) return '<div class="cd"></div>';
-  if (ev.cancelled) return '<div class="cd verylate"><b>âœ•</b><small>Ausfall</small></div>';
+  if (ev.cancelled) return '<div class="cd verylate"><b>✕</b><small>Ausfall</small></div>';
   const t = ev.realtime || ev.planned;
   const m = Math.floor((t - Date.now()) / 60000);
   const cls = ev.delay >= 5 ? 'verylate' : ev.delay >= 2 ? 'late' : '';
@@ -219,7 +219,7 @@ function countdownHtml(ev) {
 function platformHtml(ev, label) {
   if (!ev?.platform) return '';
   const word = /^\d/.test(ev.platform) ? label + ' ' : '';
-  return `<span class="${ev.platformChanged ? 'pf-changed' : ''}">${word}${esc(ev.platform)}${ev.platformChanged ? ' â‡„' : ''}</span>`;
+  return `<span class="${ev.platformChanged ? 'pf-changed' : ''}">${word}${esc(ev.platform)}${ev.platformChanged ? ' ⇄' : ''}</span>`;
 }
 
 function messagesHtml(msgs, max = 3) {
@@ -236,15 +236,15 @@ function depRow(d) {
     ${lineBadge(d.line)}
     <div class="dep-main">
       <div class="dep-dir">${esc(d.direction || '')}</div>
-      <div class="dep-sub">${parts.join('<span class="sep">Â·</span>')}</div>
+      <div class="dep-sub">${parts.join('<span class="sep">·</span>')}</div>
       ${messagesHtml(d.messages, 2)}
     </div>
     ${countdownHtml(d)}
   </li>`;
 }
 
-// ---------- Fahrtverlauf: Antippen einer Abfahrt zeigt die nÃ¤chsten Halte mit Live-Zeiten ----------
-const openTrips = new Set(); // geÃ¶ffnete Fahrten (bleiben bei automatischer Aktualisierung offen)
+// ---------- Fahrtverlauf: Antippen einer Abfahrt zeigt die nächsten Halte mit Live-Zeiten ----------
+const openTrips = new Set(); // geöffnete Fahrten (bleiben bei automatischer Aktualisierung offen)
 const tripKey = (li) => `${li.dataset.jid}|${li.dataset.idx}`;
 const TRIP_SHOW = 5;
 
@@ -269,11 +269,11 @@ async function loadTrip(li) {
     const stops = await api.journeyStops(li.dataset.jid);
     if (!openTrips.has(tripKey(li)) || !li.isConnected) return;
     const next = stops.filter((s) => s.idx > +li.dataset.idx);
-    if (!next.length) { panel.innerHTML = '<div class="note">Endhaltestelle â€“ keine weiteren Halte.</div>'; return; }
+    if (!next.length) { panel.innerHTML = '<div class="note">Endhaltestelle – keine weiteren Halte.</div>'; return; }
     const first = next.slice(0, TRIP_SHOW);
     const rest = next.slice(TRIP_SHOW);
     panel.innerHTML = `
-      <div class="trip-title">NÃ¤chste Halte</div>
+      <div class="trip-title">Nächste Halte</div>
       <ol class="trip-stops">${first.map(tripStopHtml).join('')}</ol>
       ${rest.length ? `
         <ol class="trip-stops trip-rest" hidden>${rest.map(tripStopHtml).join('')}</ol>
@@ -302,7 +302,7 @@ function toggleTrip(li) {
   }
 }
 
-// Nach dem (Neu-)Zeichnen einer Tafel: zuvor geÃ¶ffnete Fahrten wieder Ã¶ffnen (mit frischen Live-Zeiten)
+// Nach dem (Neu-)Zeichnen einer Tafel: zuvor geöffnete Fahrten wieder öffnen (mit frischen Live-Zeiten)
 function restoreTrips(container) {
   $$('.dep[data-jid]', container).forEach((li) => { if (openTrips.has(tripKey(li))) loadTrip(li); });
 }
@@ -324,26 +324,26 @@ function setStatus(el, html, isError = false) {
   el.classList.toggle('error', isError);
   el.innerHTML = html;
 }
-// Rechts: Versionsnummer Ã¼ber dem Zeitstempel (zum PrÃ¼fen, ob ein Update angekommen ist)
+// Rechts: Versionsnummer über dem Zeitstempel (zum Prüfen, ob ein Update angekommen ist)
 const liveStatus = (auto) => `<span class="live ${auto ? '' : 'paused'}">${auto ? 'LIVE' : 'FAHRPLAN'}</span>
   <span class="status-right"><span class="ver">Version ${APP_VERSION}</span><span>Stand ${secFmt.format(new Date())}</span></span>`;
 const fromLocalInput = (v) => (v ? new Date(v) : new Date());
 
-// ---------- Standort (2 Minuten gemerkt, damit nicht stÃ¤ndig neu gefragt wird) ----------
+// ---------- Standort (2 Minuten gemerkt, damit nicht ständig neu gefragt wird) ----------
 let lastPos = null;
 function currentPosition() {
   if (lastPos && Date.now() - lastPos.t < 120000) return Promise.resolve(lastPos);
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error('Standort wird von diesem Browser nicht unterstÃ¼tzt.')); return; }
+    if (!navigator.geolocation) { reject(new Error('Standort wird von diesem Browser nicht unterstützt.')); return; }
     navigator.geolocation.getCurrentPosition(
       (p) => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now() }; resolve(lastPos); },
-      () => reject(new Error('Standort nicht verfÃ¼gbar oder nicht freigegeben.')),
+      () => reject(new Error('Standort nicht verfügbar oder nicht freigegeben.')),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
     );
   });
 }
 
-// ---------- Haltestellen-Eingabe mit VorschlÃ¤gen ----------
+// ---------- Haltestellen-Eingabe mit Vorschlägen ----------
 function stationInput(container, { placeholder, value = '', onSelect, autofocus = false, label, dot = '' }) {
   container.innerHTML = `
     <div class="ac">
@@ -377,29 +377,29 @@ function stationInput(container, { placeholder, value = '', onSelect, autofocus 
     const seen = new Set();
     const merged = [...getFavs().stations, ...store.get('recent', [])].filter((l) => !seen.has(l.lid) && seen.add(l.lid));
     show(merged.slice(0, 8), 'Favoriten & zuletzt');
-    // Ganz oben: Haltestellen in der NÃ¤he (per Standort)
+    // Ganz oben: Haltestellen in der Nähe (per Standort)
     if ('geolocation' in navigator) {
-      list.insertAdjacentHTML('afterbegin', `<li class="ac-near" data-near="1">${ICON.pin}<span>Haltestellen in meiner NÃ¤he</span></li>`);
+      list.insertAdjacentHTML('afterbegin', `<li class="ac-near" data-near="1">${ICON.pin}<span>Haltestellen in meiner Nähe</span></li>`);
       list.hidden = false;
     }
   }
-  // Standort ermitteln und nÃ¤chste Haltestellen in der Liste anzeigen
+  // Standort ermitteln und nächste Haltestellen in der Liste anzeigen
   let locating = false;
   async function showNearby() {
     locating = true;
-    showMessage('ðŸ“ Standort wird ermittelt â€¦');
+    showMessage('📍 Standort wird ermittelt …');
     try {
       const pos = await currentPosition();
       const res = await api.nearbyStations(pos.lat, pos.lon);
-      if (res.length) show(res, 'In der NÃ¤he'); else showMessage('Keine Haltestelle im Umkreis von 2 km.');
+      if (res.length) show(res, 'In der Nähe'); else showMessage('Keine Haltestelle im Umkreis von 2 km.');
     } catch (e) {
-      showMessage(e.message || 'Standort nicht verfÃ¼gbar oder nicht freigegeben.');
+      showMessage(e.message || 'Standort nicht verfügbar oder nicht freigegeben.');
     } finally {
       locating = false;
       list.hidden = false;
     }
   }
-  // Klick auÃŸerhalb schlieÃŸt die Liste (falls das Feld durch die Standortabfrage den Fokus verloren hat)
+  // Klick außerhalb schließt die Liste (falls das Feld durch die Standortabfrage den Fokus verloren hat)
   document.addEventListener('pointerdown', (e) => {
     if (!container.isConnected) return;
     if (!container.contains(e.target) && document.activeElement !== input) list.hidden = true;
@@ -434,7 +434,7 @@ function stationInput(container, { placeholder, value = '', onSelect, autofocus 
     }, 250);
   });
   input.addEventListener('focus', () => {
-    // Auch bei ausgefÃ¼lltem Feld VorschlÃ¤ge zeigen; Text markieren, damit Tippen ihn ersetzt
+    // Auch bei ausgefülltem Feld Vorschläge zeigen; Text markieren, damit Tippen ihn ersetzt
     suggestions();
     if (input.value) input.select();
   });
@@ -457,24 +457,24 @@ function stationInput(container, { placeholder, value = '', onSelect, autofocus 
   return input;
 }
 
-// ---------- Ansicht: Abfahrten / AnkÃ¼nfte ----------
+// ---------- Ansicht: Abfahrten / Ankünfte ----------
 function renderBoard(params) {
   const lid = params.get('lid');
   const name = params.get('name') || '';
   const type = params.get('type') === 'ARR' ? 'ARR' : 'DEP';
   const when = params.get('when') || '';
   const nav = (over) => go('/board', { lid, name, type, when, ...over });
-  document.title = name ? `${name} Â· Ã–ffi Live` : 'Abfahrten Â· Ã–ffi Live';
+  document.title = name ? `${name} · Öffi Live` : 'Abfahrten · Öffi Live';
 
   main.innerHTML = `
     ${lid ? `
       <section class="hero">
         <h1>${esc(name)}</h1>
-        <div class="hero-sub">${type === 'DEP' ? 'Abfahrten' : 'AnkÃ¼nfte'} Â· ${when ? esc(dayFmt.format(new Date(when)) + ' ' + fmtTime(new Date(when))) : 'ab jetzt'}</div>
+        <div class="hero-sub">${type === 'DEP' ? 'Abfahrten' : 'Ankünfte'} · ${when ? esc(dayFmt.format(new Date(when)) + ' ' + fmtTime(new Date(when))) : 'ab jetzt'}</div>
         <button class="icon-btn star" id="fav" aria-pressed="${isFavStation(lid)}" aria-label="Als Favorit speichern">${ICON.star}</button>
       </section>
       <div style="height:12px"></div>` : `
-      <div class="greet" style="margin-bottom:14px"><h1>Abfahrten</h1><p>Live-Tafel fÃ¼r jede Haltestelle</p></div>`}
+      <div class="greet" style="margin-bottom:14px"><h1>Abfahrten</h1><p>Live-Tafel für jede Haltestelle</p></div>`}
     <div class="card pad">
       <div id="st"></div>
       <div class="row">
@@ -490,7 +490,7 @@ function renderBoard(params) {
     <div id="out"></div>`;
 
   stationInput($('#st'), {
-    placeholder: lid ? 'Andere Haltestelle â€¦' : 'Haltestelle suchen â€¦', value: lid ? '' : name, autofocus: !lid, label: 'Haltestelle',
+    placeholder: lid ? 'Andere Haltestelle …' : 'Haltestelle suchen …', value: lid ? '' : name, autofocus: !lid, label: 'Haltestelle',
     onSelect: (loc) => go('/board', { lid: loc.lid, name: loc.name, type, when }),
   });
   $$('.seg button').forEach((b) => b.addEventListener('click', () => nav({ type: b.dataset.type })));
@@ -503,7 +503,7 @@ function renderBoard(params) {
   const out = $('#out');
   const status = $('#status');
   if (!lid) {
-    out.innerHTML = '<div class="empty"><span class="big-ico">ðŸš‰</span>Haltestelle eingeben, z. B. â€žKlagenfurt Hbfâ€œ, â€žGraz Jakominiplatzâ€œ oder â€žVillach Hbfâ€œ.</div>';
+    out.innerHTML = '<div class="empty"><span class="big-ico">🚉</span>Haltestelle eingeben, z. B. „Klagenfurt Hbf“, „Graz Jakominiplatz“ oder „Villach Hbf“.</div>';
     return;
   }
 
@@ -513,7 +513,7 @@ function renderBoard(params) {
       const items = await api.departures(lid, { type, when: fromLocalInput(when) });
       out.innerHTML = items.length
         ? `<div class="card"><ul class="deps">${items.map(depRow).join('')}</ul></div>`
-        : '<div class="empty"><span class="big-ico">ðŸŒ™</span>Keine Fahrten im gewÃ¤hlten Zeitraum.</div>';
+        : '<div class="empty"><span class="big-ico">🌙</span>Keine Fahrten im gewählten Zeitraum.</div>';
       restoreTrips(out);
       setStatus(status, liveStatus(!when));
     } catch (e) {
@@ -529,9 +529,9 @@ function renderBoard(params) {
 function chainHtml(j) {
   return j.legs.map((l) => {
     if (l.type === 'ride') return lineBadge(l.line);
-    if (l.type === 'walk' && l.duration) return `<span class="walk">ðŸš¶${l.duration}â€²</span>`;
+    if (l.type === 'walk' && l.duration) return `<span class="walk">🚶${l.duration}′</span>`;
     return '';
-  }).filter(Boolean).join('<span class="arrow">â€º</span>');
+  }).filter(Boolean).join('<span class="arrow">›</span>');
 }
 
 function stopLine(st, which, label) {
@@ -558,21 +558,21 @@ function legsHtml(j) {
       return `
         <div class="leg ride t-${esc(l.line.type)}">
           ${stopLine(l.from, 'dep', label)}
-          <div class="leg-title">${lineBadge(l.line)}<span class="dir">â†’ ${esc(l.direction || '')}</span>${l.cancelled ? '<span class="chip bad">FÃ¤llt aus</span>' : ''}</div>
+          <div class="leg-title">${lineBadge(l.line)}<span class="dir">→ ${esc(l.direction || '')}</span>${l.cancelled ? '<span class="chip bad">Fällt aus</span>' : ''}</div>
           ${inter}
           ${stopLine(l.to, 'arr', label)}
           ${messagesHtml(l.messages)}
         </div>`;
     }
-    if (l.type === 'transfer') return `<div class="leg walk">â†” Umstieg${l.duration ? ` Â· ${l.duration} min` : ''}</div>`;
-    return `<div class="leg walk">ðŸš¶ FuÃŸweg${l.duration ? ` ${l.duration} min` : ''}${l.distance ? ` Â· ${l.distance} m` : ''}</div>`;
+    if (l.type === 'transfer') return `<div class="leg walk">↔ Umstieg${l.duration ? ` · ${l.duration} min` : ''}</div>`;
+    return `<div class="leg walk">🚶 Fußweg${l.duration ? ` ${l.duration} min` : ''}${l.distance ? ` · ${l.distance} m` : ''}</div>`;
   }).join('');
 }
 
 function journeyCard(j, idx, open) {
   const dep = j.from.dep;
   const arr = j.to.arr;
-  const dayNote = dep?.planned && !sameDay(dep.planned, new Date()) ? `${dayFmt.format(dep.planned)} Â· ` : '';
+  const dayNote = dep?.planned && !sameDay(dep.planned, new Date()) ? `${dayFmt.format(dep.planned)} · ` : '';
   return `
     <article class="card jny ${j.cancelled ? 'is-cncl' : ''}">
       <button class="jny-head" data-idx="${idx}" aria-expanded="${open}">
@@ -583,9 +583,9 @@ function journeyCard(j, idx, open) {
         </div>
         <div class="jny-foot">
           <div class="chain">${chainHtml(j)}</div>
-          <span class="jny-meta">${dayNote}${j.changes === 0 ? 'direkt' : `${j.changes}Ã— umst.`}<span class="chev">âŒ„</span></span>
+          <span class="jny-meta">${dayNote}${j.changes === 0 ? 'direkt' : `${j.changes}× umst.`}<span class="chev">⌄</span></span>
         </div>
-        ${j.cancelled ? '<div style="margin-top:8px"><span class="chip bad">Teilausfall â€“ Details ansehen</span></div>' : ''}
+        ${j.cancelled ? '<div style="margin-top:8px"><span class="chip bad">Teilausfall – Details ansehen</span></div>' : ''}
       </button>
       <div class="legs" ${open ? '' : 'hidden'}>${legsHtml(j)}</div>
     </article>`;
@@ -604,10 +604,10 @@ function renderRoute(params) {
       arr: p.arrival ? '1' : '', when: p.when,
     });
   };
-  document.title = from && to ? `${from.name} â†’ ${to.name} Â· Ã–ffi Live` : 'Verbindung Â· Ã–ffi Live';
+  document.title = from && to ? `${from.name} → ${to.name} · Öffi Live` : 'Verbindung · Öffi Live';
 
   main.innerHTML = `
-    ${from && to ? '' : '<div class="greet" style="margin-bottom:14px"><h1>Verbindung</h1><p>Von A nach B â€“ mit Echtzeit</p></div>'}
+    ${from && to ? '' : '<div class="greet" style="margin-bottom:14px"><h1>Verbindung</h1><p>Von A nach B – mit Echtzeit</p></div>'}
     <section class="card pad route-form">
       <div class="route-fields">
         <div id="from"></div>
@@ -630,11 +630,11 @@ function renderRoute(params) {
     <div id="out"></div>`;
 
   stationInput($('#from'), {
-    placeholder: 'Von â€¦', value: from?.name, autofocus: !from, label: 'Start', dot: 'dot-from',
+    placeholder: 'Von …', value: from?.name, autofocus: !from, label: 'Start', dot: 'dot-from',
     onSelect: (loc) => { state.from = loc; if (state.to) nav(); else $('#to input').focus(); },
   });
   stationInput($('#to'), {
-    placeholder: 'Nach â€¦', value: to?.name, autofocus: !!from && !to, label: 'Ziel', dot: 'dot-to',
+    placeholder: 'Nach …', value: to?.name, autofocus: !!from && !to, label: 'Ziel', dot: 'dot-to',
     onSelect: (loc) => { state.to = loc; if (state.from) nav(); },
   });
   $('#swap').addEventListener('click', (e) => {
@@ -651,7 +651,7 @@ function renderRoute(params) {
   const out = $('#out');
   const status = $('#status');
   if (!from || !to) {
-    out.innerHTML = '<div class="empty"><span class="big-ico">ðŸ§­</span>Start und Ziel wÃ¤hlen â€“ Verbindungen erscheinen mit Live-VerspÃ¤tungen.</div>';
+    out.innerHTML = '<div class="empty"><span class="big-ico">🧭</span>Start und Ziel wählen – Verbindungen erscheinen mit Live-Verspätungen.</div>';
     return;
   }
 
@@ -662,10 +662,10 @@ function renderRoute(params) {
 
   function draw() {
     out.innerHTML = list.length ? `
-      ${earlier ? '<div class="pager"><button class="btn ghost" id="earlier">â†‘ FrÃ¼here Verbindungen</button></div>' : ''}
+      ${earlier ? '<div class="pager"><button class="btn ghost" id="earlier">↑ Frühere Verbindungen</button></div>' : ''}
       ${list.map((j, i) => journeyCard(j, i, opened.has(i))).join('')}
-      ${later ? '<div class="pager"><button class="btn ghost" id="later">â†“ SpÃ¤tere Verbindungen</button></div>' : ''}`
-      : '<div class="empty"><span class="big-ico">ðŸ¤·</span>Keine Verbindungen gefunden.</div>';
+      ${later ? '<div class="pager"><button class="btn ghost" id="later">↓ Spätere Verbindungen</button></div>' : ''}`
+      : '<div class="empty"><span class="big-ico">🤷</span>Keine Verbindungen gefunden.</div>';
     $$('.jny-head', out).forEach((b) => b.addEventListener('click', () => {
       const i = +b.dataset.idx;
       if (opened.has(i)) opened.delete(i); else opened.add(i);
@@ -691,7 +691,7 @@ function renderRoute(params) {
   }
 
   async function page(dir) {
-    setRefresh(null); // beim BlÃ¤ttern keine automatische Aktualisierung mehr
+    setRefresh(null); // beim Blättern keine automatische Aktualisierung mehr
     try {
       const res = await api.journeys(from.lid, to.lid, { arrival, ctx: dir === 'later' ? later : earlier });
       if (dir === 'later') { list = list.concat(res.journeys); later = res.later; }
@@ -729,7 +729,7 @@ function miniJourneys(r, link) {
   if (!upcoming.length) return '<div class="note">Keine Verbindung gefunden.</div>';
   return upcoming.map((j) => `
     <a class="mini" href="${link}">
-      <div><div class="tt">${fmtTime(j.from.dep?.planned)}<small>â†’ ${fmtTime(j.to.arr?.planned)}</small></div>
+      <div><div class="tt">${fmtTime(j.from.dep?.planned)}<small>→ ${fmtTime(j.to.arr?.planned)}</small></div>
         <div class="tl-rt" style="margin-top:2px">${rtLine(j.from.dep)}</div>
         <div class="mini-dur">${durHtml(j.duration)}</div></div>
       <div class="chain">${chainHtml(j)}</div>
@@ -744,11 +744,11 @@ function routeCardHtml(r, i) {
     <div class="card fav" data-route="${i}">
       <div class="fav-head">
         <span class="ico">${ICON.route}</span>
-        <a href="${routeHref(eff)}" class="route-title"><span>${esc(eff.from.name)}</span><span class="to">â†’ ${esc(eff.to.name)}</span></a>
-        <button class="rm" data-rm-rt="${i}" title="Favorit entfernen" aria-label="Entfernen">âœ•</button>
+        <a href="${routeHref(eff)}" class="route-title"><span>${esc(eff.from.name)}</span><span class="to">→ ${esc(eff.to.name)}</span></a>
+        <button class="rm" data-rm-rt="${i}" title="Favorit entfernen" aria-label="Entfernen">✕</button>
       </div>
       <div class="fav-opts">
-        <button class="opt" data-rev="${i}" aria-pressed="${st.rev}">â‡„ ${st.rev ? 'RÃ¼ckfahrt' : 'Hinfahrt'}</button>
+        <button class="opt" data-rev="${i}" aria-pressed="${st.rev}">⇄ ${st.rev ? 'Rückfahrt' : 'Hinfahrt'}</button>
         ${r.alt ? `
           <label class="switch">
             <input type="checkbox" data-alt="${i}" ${st.alt ? 'checked' : ''}>
@@ -761,21 +761,21 @@ function routeCardHtml(r, i) {
 }
 
 function renderHome() {
-  document.title = 'Ã–ffi Live';
+  document.title = 'Öffi Live';
   const favs = getFavs();
   const hasFavs = favs.stations.length || favs.routes.length;
-  // Gruppe: Stationen oder Verbindungen (zuletzt gewÃ¤hlte wird gemerkt)
+  // Gruppe: Stationen oder Verbindungen (zuletzt gewählte wird gemerkt)
   const group = store.get('homeGroup', 'stations') === 'routes' ? 'routes' : 'stations';
   const showSt = group === 'stations';
   const groupEmpty = showSt ? !favs.stations.length : !favs.routes.length;
 
   main.innerHTML = `
-    <div class="greet"><h1>${greeting()} ðŸ‘‹</h1><p>${esc(longDayFmt.format(new Date()))}</p></div>
+    <div class="greet"><h1>${greeting()} 👋</h1><p>${esc(longDayFmt.format(new Date()))}</p></div>
     <div class="status" id="status"></div>
     ${hasFavs ? '' : `
       <div class="card pad">
         <p style="margin-top:0"><b>Noch keine Favoriten.</b></p>
-        <p class="hint">Unter <b>Abfahrten</b> oder <b>Verbindung</b> suchen und mit â˜… speichern â€“ hier erscheinen sie dann mit Live-Zeiten.</p>
+        <p class="hint">Unter <b>Abfahrten</b> oder <b>Verbindung</b> suchen und mit ★ speichern – hier erscheinen sie dann mit Live-Zeiten.</p>
         ${PRESETS.stations.length || PRESETS.routes.length ? '<button class="btn block" id="presets">Standard-Favoriten laden</button>' : ''}
       </div>`}
     ${hasFavs ? `
@@ -790,23 +790,23 @@ function renderHome() {
       <div class="group-body" role="tabpanel">
         ${groupEmpty ? `
           <div class="empty">
-            <span class="big-ico">${showSt ? 'ðŸš' : 'ðŸ§­'}</span>
+            <span class="big-ico">${showSt ? '🚏' : '🧭'}</span>
             Noch keine ${showSt ? 'Stationen' : 'Verbindungen'} gespeichert.<br>
-            <a class="link-btn" href="${showSt ? '#/board' : '#/route'}">${showSt ? 'Station suchen' : 'Verbindung suchen'} und mit â˜… merken</a>
+            <a class="link-btn" href="${showSt ? '#/board' : '#/route'}">${showSt ? 'Station suchen' : 'Verbindung suchen'} und mit ★ merken</a>
           </div>`
           : showSt ? '<div id="fav-st"></div>'
             : `<div id="fav-rt">${favs.routes.map(routeCardHtml).join('')}</div>`}
       </div>` : ''}
-    <div class="section-title">In der NÃ¤he</div>
-    <button class="btn ghost block" id="near">${ICON.pin} Haltestellen in meiner NÃ¤he</button>
+    <div class="section-title">In der Nähe</div>
+    <button class="btn ghost block" id="near">${ICON.pin} Haltestellen in meiner Nähe</button>
     <div class="card" id="near-wrap" hidden><ul class="near-list" id="near-list" style="margin:0"></ul></div>
     ${hasFavs ? `
       <div class="section-title">Teilen</div>
-      <button class="btn ghost block" id="share">Favoriten-Link fÃ¼r Freunde erstellen</button>
+      <button class="btn ghost block" id="share">Favoriten-Link für Freunde erstellen</button>
       <p class="hint" id="share-out" style="text-align:center"></p>` : ''}
     ${hasFavs && presetsMissing() ? '<button class="link-btn" id="presets" style="width:100%">Standard-Favoriten wiederherstellen</button>' : ''}`;
 
-  // Stationen: auf-/zuklappbar, standardmÃ¤ÃŸig zu; geÃ¶ffnete werden gemerkt
+  // Stationen: auf-/zuklappbar, standardmäßig zu; geöffnete werden gemerkt
   const openSt = new Set(store.get('openStations', []));
   const stEl = $('#fav-st');
   if (stEl) {
@@ -818,13 +818,13 @@ function renderHome() {
           <button class="st-toggle" data-toggle-st="${i}" aria-expanded="${open}">
             <span class="ico">${ICON.board}</span>
             <span class="st-name">${esc(s.name)}</span>
-            <span class="st-chev" aria-hidden="true">âŒ„</span>
+            <span class="st-chev" aria-hidden="true">⌄</span>
           </button>
-          <button class="rm" data-rm-st="${i}" title="Favorit entfernen" aria-label="Entfernen">âœ•</button>
+          <button class="rm" data-rm-st="${i}" title="Favorit entfernen" aria-label="Entfernen">✕</button>
         </div>
         <div class="st-body" ${open ? '' : 'hidden'}>
           <div data-st="${i}">${open ? skelRows(3) : ''}</div>
-          <a class="st-more" href="${href('/board', { lid: s.lid, name: s.name })}">Ganze Abfahrtstafel Ã¶ffnen â€º</a>
+          <a class="st-more" href="${href('/board', { lid: s.lid, name: s.name })}">Ganze Abfahrtstafel öffnen ›</a>
         </div>
       </div>`;
     }).join('');
@@ -868,7 +868,7 @@ function renderHome() {
     });
   }
 
-  // Richtung / Alternative umschalten â†’ nur diese Karte neu laden
+  // Richtung / Alternative umschalten → nur diese Karte neu laden
   function updateRouteCard(i, change) {
     const r = favs.routes[i];
     const st = { ...getRouteState(r), ...change };
@@ -887,7 +887,7 @@ function renderHome() {
   }
   if (!showSt) favs.routes.forEach((_, i) => bindRouteCard(i));
 
-  // NÃ¤chste 8 Abfahrten fÃ¼r die angegebenen (aufgeklappten) Stationen laden
+  // Nächste 8 Abfahrten für die angegebenen (aufgeklappten) Stationen laden
   async function loadStations(indices) {
     if (!indices.length) return;
     const res = await api.departuresMulti(indices.map((i) => favs.stations[i].lid), { max: 8, duration: 180 });
@@ -896,7 +896,7 @@ function renderHome() {
       if (!el) return;
       el.innerHTML = r.error ? `<div class="note">${esc(r.error.message)}</div>`
         : r.items.length ? `<ul class="deps">${r.items.map(depRow).join('')}</ul>`
-          : '<div class="note">Keine Abfahrten in den nÃ¤chsten 3 Stunden.</div>';
+          : '<div class="note">Keine Abfahrten in den nächsten 3 Stunden.</div>';
       restoreTrips(el);
     });
     setStatus(status, liveStatus(true));
@@ -917,7 +917,7 @@ function renderHome() {
       setStatus(status, esc(e.message), true);
       // Lade-Platzhalter, die noch stehen, durch einen Hinweis ersetzen
       $$('[data-st], [data-rt]').forEach((el) => {
-        if (el.querySelector('.skel')) el.innerHTML = '<div class="note">Daten derzeit nicht verfÃ¼gbar.</div>';
+        if (el.querySelector('.skel')) el.innerHTML = '<div class="note">Daten derzeit nicht verfügbar.</div>';
       });
     }
   }
@@ -928,8 +928,8 @@ function renderHome() {
 
   $('#near').addEventListener('click', () => {
     const btn = $('#near');
-    if (!navigator.geolocation) { setStatus(status, 'Standort wird von diesem Browser nicht unterstÃ¼tzt.', true); return; }
-    btn.textContent = 'Standort wird ermittelt â€¦';
+    if (!navigator.geolocation) { setStatus(status, 'Standort wird von diesem Browser nicht unterstützt.', true); return; }
+    btn.textContent = 'Standort wird ermittelt …';
     navigator.geolocation.getCurrentPosition(async (pos) => {
       try {
         const res = await api.nearbyStations(pos.coords.latitude, pos.coords.longitude);
@@ -941,7 +941,7 @@ function renderHome() {
       } catch (e) {
         setStatus(status, esc(e.message), true);
       }
-    }, () => { btn.textContent = 'Standort nicht verfÃ¼gbar â€“ erneut versuchen'; }, { enableHighAccuracy: true, timeout: 15000 });
+    }, () => { btn.textContent = 'Standort nicht verfügbar – erneut versuchen'; }, { enableHighAccuracy: true, timeout: 15000 });
   });
 
   $('#share')?.addEventListener('click', async () => {
@@ -949,11 +949,11 @@ function renderHome() {
     const url = location.origin + location.pathname + href('/import', { d: data });
     const outEl = $('#share-out');
     if (navigator.share) {
-      try { await navigator.share({ title: 'Ã–ffi Live Favoriten', url }); return; } catch { /* abgebrochen */ }
+      try { await navigator.share({ title: 'Öffi Live Favoriten', url }); return; } catch { /* abgebrochen */ }
     }
     try {
       await navigator.clipboard.writeText(url);
-      outEl.textContent = 'âœ“ Link kopiert â€“ einfach per WhatsApp & Co. schicken.';
+      outEl.textContent = '✓ Link kopiert – einfach per WhatsApp & Co. schicken.';
     } catch {
       outEl.innerHTML = `<input class="time-input" style="width:100%" readonly value="${esc(url)}" onclick="this.select()">`;
     }
@@ -962,34 +962,34 @@ function renderHome() {
 
 // ---------- Ansicht: Info & Impressum ----------
 function renderInfo() {
-  document.title = 'Info & Impressum Â· Ã–ffi Live';
+  document.title = 'Info & Impressum · Öffi Live';
   main.innerHTML = `
-    <div class="greet" style="margin-bottom:16px"><h1>Info & Impressum</h1><p>Ã–ffi Live Â· Version ${APP_VERSION}</p></div>
+    <div class="greet" style="margin-bottom:16px"><h1>Info & Impressum</h1><p>Öffi Live · Version ${APP_VERSION}</p></div>
 
     <section class="card pad info">
-      <h2>Was ist Ã–ffi Live?</h2>
-      <p>Eine schlanke Web-App fÃ¼r <b>Echtzeit-Abfahrten und Verbindungen</b> von Bahn, Bus und StraÃŸenbahn in Ã–sterreich â€“
-      mit VerspÃ¤tungen, AusfÃ¤llen, Gleiswechseln und Favoriten. Sie lÃ¤uft im Browser und lÃ¤sst sich am Handy wie eine App installieren.</p>
+      <h2>Was ist Öffi Live?</h2>
+      <p>Eine schlanke Web-App für <b>Echtzeit-Abfahrten und Verbindungen</b> von Bahn, Bus und Straßenbahn in Österreich –
+      mit Verspätungen, Ausfällen, Gleiswechseln und Favoriten. Sie läuft im Browser und lässt sich am Handy wie eine App installieren.</p>
     </section>
 
     <section class="card pad info">
       <h2>So funktioniert's</h2>
       <div class="arch">
-        <div class="arch-box"><b>ðŸ“± Handy</b><span>App lÃ¤uft lokal im Browser</span></div>
-        <div class="arch-arrow">â‡…</div>
+        <div class="arch-box"><b>📱 Handy</b><span>App läuft lokal im Browser</span></div>
+        <div class="arch-arrow">⇅</div>
         <div class="arch-row">
           <div class="arch-box"><b>GitHub Pages</b><span>liefert die App-Dateien</span></div>
           <div class="arch-box"><b>Cloudflare Worker</b><span>leitet Fahrplan-Abfragen weiter</span></div>
         </div>
-        <div class="arch-arrow">â‡…</div>
-        <div class="arch-box"><b>ðŸš† Ã–BB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
+        <div class="arch-arrow">⇅</div>
+        <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
       </div>
       <ul class="info-list">
-        <li><b>Frontend:</b> Progressive Web App (HTML, CSS, JavaScript ohne Frameworks), installierbar, Hell-/Dunkelmodus, automatische Updates Ã¼ber einen Service Worker.</li>
-        <li><b>Hosting:</b> statische Dateien auf GitHub Pages â€“ kein eigener Server, keine Datenbank.</li>
-        <li><b>Proxy:</b> ein Cloudflare Worker reicht ausschlieÃŸlich lesende Fahrplan-Abfragen an die Ã–BB weiter. NÃ¶tig, weil Browser fremde Schnittstellen aus SicherheitsgrÃ¼nden (CORS) nicht direkt abfragen dÃ¼rfen. Zugriff nur von dieser Seite erlaubt.</li>
-        <li><b>Daten:</b> Ã–BB-Fahrplanauskunft (HAFAS-Schnittstelle, wie in der Ã–BB-App â€žScottyâ€œ) â€“ Ã¶sterreichweit inkl. Regionalbus und StraÃŸenbahn, mit Echtzeit.</li>
-        <li><b>Kosten:</b> 0 â‚¬ â€“ GitHub Pages und Cloudflare Workers im Gratis-Tarif.</li>
+        <li><b>Frontend:</b> Progressive Web App (HTML, CSS, JavaScript ohne Frameworks), installierbar, Hell-/Dunkelmodus, automatische Updates über einen Service Worker.</li>
+        <li><b>Hosting:</b> statische Dateien auf GitHub Pages – kein eigener Server, keine Datenbank.</li>
+        <li><b>Proxy:</b> ein Cloudflare Worker reicht ausschließlich lesende Fahrplan-Abfragen an die ÖBB weiter. Nötig, weil Browser fremde Schnittstellen aus Sicherheitsgründen (CORS) nicht direkt abfragen dürfen. Zugriff nur von dieser Seite erlaubt.</li>
+        <li><b>Daten:</b> ÖBB-Fahrplanauskunft (HAFAS-Schnittstelle, wie in der ÖBB-App „Scotty“) – österreichweit inkl. Regionalbus und Straßenbahn, mit Echtzeit.</li>
+        <li><b>Kosten:</b> 0 € – GitHub Pages und Cloudflare Workers im Gratis-Tarif.</li>
       </ul>
     </section>
 
@@ -997,17 +997,17 @@ function renderInfo() {
       <h2>Datenschutz</h2>
       <ul class="info-list">
         <li>Keine Benutzerkonten, keine Cookies, kein Tracking, keine Werbung.</li>
-        <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen GerÃ¤t</b> gespeichert.</li>
-        <li>Fahrplan-Abfragen (Haltestellen, Zeiten) laufen Ã¼ber den Cloudflare Worker an die Ã–BB. Der Standort wird nur verwendet, wenn â€žHaltestellen in meiner NÃ¤heâ€œ angetippt wird, und nur fÃ¼r diese Suche Ã¼bermittelt.</li>
-        <li>Die Schriftart wird von Google Fonts geladen; dabei wird die IP-Adresse an Google Ã¼bertragen.</li>
+        <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert.</li>
+        <li>Fahrplan-Abfragen (Haltestellen, Zeiten) laufen über den Cloudflare Worker an die ÖBB. Der Standort wird nur verwendet, wenn „Haltestellen in meiner Nähe“ angetippt wird, und nur für diese Suche übermittelt.</li>
+        <li>Die Schriftart wird von Google Fonts geladen; dabei wird die IP-Adresse an Google übertragen.</li>
       </ul>
     </section>
 
     <section class="card pad info">
       <h2>Haftungsausschluss</h2>
-      <p>Alle Angaben ohne GewÃ¤hr. Ã–ffi Live ist ein <b>privates, nicht-kommerzielles Projekt</b> und steht in keiner Verbindung zur Ã–BB
-      oder zu VerkehrsverbÃ¼nden. Die Daten stammen aus einer Ã¶ffentlich zugÃ¤nglichen, aber nicht offiziell fÃ¼r Drittanbieter freigegebenen Schnittstelle
-      und kÃ¶nnen jederzeit ausfallen. FÃ¼r wichtige Fahrten bitte zusÃ¤tzlich die offiziellen KanÃ¤le der Verkehrsunternehmen nutzen.</p>
+      <p>Alle Angaben ohne Gewähr. Öffi Live ist ein <b>privates, nicht-kommerzielles Projekt</b> und steht in keiner Verbindung zur ÖBB
+      oder zu Verkehrsverbünden. Die Daten stammen aus einer öffentlich zugänglichen, aber nicht offiziell für Drittanbieter freigegebenen Schnittstelle
+      und können jederzeit ausfallen. Für wichtige Fahrten bitte zusätzlich die offiziellen Kanäle der Verkehrsunternehmen nutzen.</p>
     </section>
 
     <section class="card pad info">
@@ -1018,28 +1018,28 @@ function renderInfo() {
     </section>`;
 }
 
-// ---------- Ansicht: Favoriten Ã¼bernehmen ----------
+// ---------- Ansicht: Favoriten übernehmen ----------
 function renderImport(params) {
   let data = null;
   try {
     data = JSON.parse(decodeURIComponent(escape(atob(params.get('d') || ''))));
-  } catch { /* ungÃ¼ltig */ }
+  } catch { /* ungültig */ }
   const stations = (data?.stations || []).filter((s) => s?.lid && s?.name);
   const routes = (data?.routes || []).filter((r) => r?.from?.lid && r?.to?.lid);
   if (!stations.length && !routes.length) {
-    main.innerHTML = '<div class="empty"><span class="big-ico">ðŸ”—</span>Der Link enthÃ¤lt keine gÃ¼ltigen Favoriten.</div>';
+    main.innerHTML = '<div class="empty"><span class="big-ico">🔗</span>Der Link enthält keine gültigen Favoriten.</div>';
     return;
   }
   main.innerHTML = `
-    <div class="greet" style="margin-bottom:14px"><h1>Favoriten Ã¼bernehmen</h1><p>Jemand hat dir Haltestellen und Strecken geschickt.</p></div>
+    <div class="greet" style="margin-bottom:14px"><h1>Favoriten übernehmen</h1><p>Jemand hat dir Haltestellen und Strecken geschickt.</p></div>
     <div class="card">
       <ul class="near-list" style="margin:0">
-        ${routes.map((r) => `<li><a><span>${esc(r.from.name)} â†’ ${esc(r.to.name)}</span><small>Strecke</small></a></li>`).join('')}
+        ${routes.map((r) => `<li><a><span>${esc(r.from.name)} → ${esc(r.to.name)}</span><small>Strecke</small></a></li>`).join('')}
         ${stations.map((s) => `<li><a><span>${esc(s.name)}</span><small>Haltestelle</small></a></li>`).join('')}
       </ul>
     </div>
     <p class="hint" style="text-align:center">Deine bestehenden Favoriten bleiben erhalten.</p>
-    <button class="btn block" id="ok">Ãœbernehmen</button>
+    <button class="btn block" id="ok">Übernehmen</button>
     <a class="link-btn" href="#/" style="display:block;text-align:center">Abbrechen</a>`;
   $('#ok').addEventListener('click', () => {
     mergeFavs({ stations, routes });
@@ -1050,8 +1050,8 @@ function renderImport(params) {
 // ---------- Start ----------
 render();
 
-// Updates: beim Ã–ffnen und beim ZurÃ¼ckkehren in die App nach neuer Version suchen.
-// Ist eine neue Version aktiv, lÃ¤dt die App sich einmal automatisch neu.
+// Updates: beim Öffnen und beim Zurückkehren in die App nach neuer Version suchen.
+// Ist eine neue Version aktiv, lädt die App sich einmal automatisch neu.
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
