@@ -227,6 +227,7 @@ function parseSection(sec, date, c) {
     const stops = (j.stopL || []).map((s) => parseStop(s, date, c));
     return {
       type: 'ride',
+      jid: j.jid || null,
       line: parseProduct(c.prodL?.[j.prodX]),
       direction: j.dirTxt,
       from, to,
@@ -267,6 +268,22 @@ export async function journeyStops(jid) {
   const c = r.common || {};
   const j = r.journey || {};
   return (j.stopL || []).map((s) => ({ idx: s.idx, ...parseStop(s, j.date, c) }));
+}
+
+// Fahrt mit Linie und Richtung (für den Mitfahr-Modus „Ich fahre mit“)
+export async function journeyDetails(jid) {
+  const [res] = await call([{ meth: 'JourneyDetails', req: { jid, getPolyline: false } }]);
+  const r = unwrap(res);
+  const c = r.common || {};
+  const j = r.journey || {};
+  const stops = (j.stopL || []).map((s) => ({ idx: s.idx, ...parseStop(s, j.date, c) }));
+  const prodX = j.prodX ?? (j.stopL || []).find((s) => s.dProdX != null)?.dProdX;
+  return {
+    line: parseProduct(c.prodL?.[prodX] || c.prodL?.[0]),
+    direction: j.dirTxt || stops[stops.length - 1]?.stop?.name || '',
+    messages: collectMessages([j.msgL], c),
+    stops,
+  };
 }
 
 export async function searchStations(query) {

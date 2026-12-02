@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '25.1';
+const APP_VERSION = '26';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -240,6 +240,7 @@ const routeHref = (r) => href('/route', { from: r.from.lid, fromName: r.from.nam
 
 function render() {
   setRefresh(null);
+  stopRide();
   const { path, params } = parseHash();
   const shared = path.startsWith('/v/') ? decodeShortCode(path.slice(3)) : null; // geteilte Verbindung (Kurzlink)
   const tab = path === '/board' ? 'board' : path === '/route' || shared ? 'route' : 'home';
@@ -254,6 +255,7 @@ function render() {
   else if (path === '/import') renderImport(params);
   else if (path === '/info') renderInfo();
   else if (path === '/sync') renderSyncStart();
+  else if (path === '/ride') renderRide();
   else renderHome();
 }
 window.addEventListener('hashchange', render);
@@ -350,7 +352,12 @@ async function loadTrip(li) {
       <ol class="trip-stops">${first.map(tripStopHtml).join('')}</ol>
       ${rest.length ? `
         <ol class="trip-stops trip-rest" hidden>${rest.map(tripStopHtml).join('')}</ol>
-        <button class="trip-more">+ ${rest.length} weitere Halt${rest.length > 1 ? 'e' : ''} bis ${esc(next[next.length - 1].stop?.name || '')}</button>` : ''}`;
+        <button class="trip-more">+ ${rest.length} weitere Halt${rest.length > 1 ? 'e' : ''} bis ${esc(next[next.length - 1].stop?.name || '')}</button>` : ''}
+      <button class="btn ghost trip-ride">🚆 Ich fahre mit</button>`;
+    $('.trip-ride', panel).addEventListener('click', (e) => {
+      e.stopPropagation();
+      startRide([{ jid: li.dataset.jid, inIdx: +li.dataset.idx }]);
+    });
     $('.trip-more', panel)?.addEventListener('click', (e) => {
       e.stopPropagation();
       $('.trip-rest', panel).hidden = false;
@@ -979,6 +986,10 @@ async function journeyImage(j) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht erstellt werden.'))), 'image/png'));
 }
 
+// Teilstrecken einer Verbindung für den Mitfahr-Modus
+const rideLegs = (j) => j.legs.filter((l) => l.type === 'ride' && l.jid)
+  .map((l) => ({ jid: l.jid, inId: l.from.stop?.id, outId: l.to.stop?.id }));
+
 function journeyCard(j, idx, open, picked = false) {
   const dep = j.from.dep;
   const arr = j.to.arr;
@@ -998,7 +1009,10 @@ function journeyCard(j, idx, open, picked = false) {
         ${j.cancelled ? '<div style="margin-top:8px"><span class="chip bad">Teilausfall – Details ansehen</span></div>' : ''}
       </button>
       <div class="legs" ${open ? '' : 'hidden'}>
-        <div class="jny-share"><button class="btn ghost" data-share="${idx}">${ICON.share} Diese Verbindung teilen</button></div>
+        <div class="jny-share">
+          ${rideLegs(j).length ? `<button class="btn ghost" data-ride="${idx}">🚆 Ich bin unterwegs</button>` : ''}
+          <button class="btn ghost" data-share="${idx}">${ICON.share} Teilen</button>
+        </div>
         ${legsHtml(j)}
       </div>
     </article>`;
@@ -1090,6 +1104,7 @@ function renderRoute(params) {
       b.nextElementSibling.hidden = !opened.has(key);
     }));
     $$('[data-share]', out).forEach((b) => b.addEventListener('click', () => openShareSheet(list[+b.dataset.share], { from, to })));
+    $$('[data-ride]', out).forEach((b) => b.addEventListener('click', () => startRide(rideLegs(list[+b.dataset.ride]))));
     $('#later', out)?.addEventListener('click', () => page('later'));
     $('#earlier', out)?.addEventListener('click', () => page('earlier'));
   }
@@ -1142,6 +1157,233 @@ function renderRoute(params) {
   out.innerHTML = skeleton(4);
   load();
   if (live) setRefresh(load, 60);
+}
+
+// ---------- Mitfahr-Modus „Ich fahre mit“: Anzeige wie im Railjet (nächster Halt, Ankunft, Umstieg) ----------
+// Die Fahrt wird lokal gemerkt ({ legs: [{ jid, inIdx | inId, outId }], until }) und alle 30 s live nachgeladen.
+let rideTimer = null;
+let wakeLock = null;
+let wakeWanted = false;
+function stopRide() {
+  clearInterval(rideTimer);
+  rideTimer = null;
+  wakeWanted = false;
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+}
+async function requestWake() {
+  try { wakeLock = await navigator.wakeLock.request('screen'); return true; } catch { return false; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wakeWanted && (!wakeLock || wakeLock.released)) requestWake(); });
+
+const activeRide = () => {
+  const r = store.get('ride', null);
+  return r && r.legs?.length && Date.now() < r.until ? r : null;
+};
+function startRide(legs) {
+  if (!legs.length) return;
+  store.set('ride', { legs, until: Date.now() + 6 * 3600000 });
+  go('/ride');
+}
+const evTime = (ev) => (ev ? +(ev.realtime || ev.planned) || null : null); // als Millisekunden-Zahl
+// Teilstück der Fahrt zwischen Ein- und Ausstieg
+function rideSegment(stops, leg) {
+  let a = leg.inIdx != null ? stops.findIndex((s) => s.idx === leg.inIdx)
+    : leg.inId ? stops.findIndex((s) => s.stop?.id === leg.inId) : 0;
+  if (a < 0) a = 0;
+  let b = leg.outId ? stops.findIndex((s, i) => i > a && s.stop?.id === leg.outId) : stops.length - 1;
+  if (b < 0) b = stops.length - 1;
+  return stops.slice(a, b + 1);
+}
+// Wo ist der Zug gerade? phase: wait (vor Abfahrt) · at (steht an Halt) · moving (fährt) · arrived
+function ridePhase(seg, now = Date.now()) {
+  const dep0 = evTime(seg[0]?.dep);
+  if (dep0 && now < dep0) return { phase: 'wait', i: 0 };
+  for (let i = 1; i < seg.length; i++) {
+    const s = seg[i];
+    if ((s.arr || s.dep)?.cancelled) continue;
+    const a = evTime(s.arr) || evTime(s.dep);
+    const d = i === seg.length - 1 ? a : evTime(s.dep) || a;
+    if (!a) continue;
+    if (now < a) return { phase: 'moving', i };
+    if (now < d) return { phase: 'at', i };
+  }
+  return { phase: 'arrived', i: seg.length - 1 };
+}
+const hmHtml = (d) => { const t = fmtTime(d); return t.length === 5 ? `<b>${t.slice(0, 2)}</b>${t.slice(2)}` : t; };
+const minsUntil = (t) => Math.max(0, Math.ceil((t - Date.now()) / 60000));
+const inText = (t) => {
+  const m = minsUntil(t);
+  if (m <= 0) return 'jetzt';
+  return m < 60 ? `in <b>${m}</b> min` : `in <b>${fmtDur(m)}</b> h`;
+};
+
+function clockSvg() {
+  const ticks = Array.from({ length: 12 }, (_, i) =>
+    `<line x1="50" y1="${i % 3 ? 7 : 5}" x2="50" y2="${i % 3 ? 14 : 17}" transform="rotate(${i * 30} 50 50)" class="${i % 3 ? '' : 'q'}"/>`).join('');
+  return `<svg class="fis-clock" viewBox="0 0 100 100" aria-hidden="true">${ticks}
+    <line class="hh" x1="50" y1="56" x2="50" y2="28"/><line class="mm" x1="50" y1="58" x2="50" y2="12"/>
+    <line class="ss" x1="50" y1="62" x2="50" y2="10"/><circle cx="50" cy="50" r="2.6"/></svg>`;
+}
+function setClock(root) {
+  const svg = $('.fis-clock', root);
+  if (!svg) return;
+  const [h, m, s] = secFmt.format(new Date()).split(':').map(Number);
+  $('.hh', svg).setAttribute('transform', `rotate(${(h % 12) * 30 + m / 2} 50 50)`);
+  $('.mm', svg).setAttribute('transform', `rotate(${m * 6 + s / 10} 50 50)`);
+  $('.ss', svg).setAttribute('transform', `rotate(${s * 6} 50 50)`);
+}
+
+// Zeit-Spalte: Echtzeit (orange bei Verspätung) und darunter die durchgestrichene Plan-Zeit
+function fisTime(ev, word, big = false) {
+  if (!ev) return '';
+  if (ev.cancelled) return `<div class="fis-rt bad">entfällt</div><div class="fis-pl">${hmHtml(ev.planned)} ${word}</div>`;
+  const late = ev.delay > 0;
+  return `<div class="fis-rt ${late ? 'late' : ''} ${big ? 'big' : ''}">${hmHtml(evTime(ev))} ${word}</div>
+    ${late || (ev.delay < 0) ? `<div class="fis-pl">${fmtTime(ev.planned)} ${word}</div>` : ''}`;
+}
+
+function renderRide() {
+  const ride = activeRide();
+  document.title = 'Ich fahre mit · Öffi Live';
+  if (!ride) {
+    main.innerHTML = `<div class="empty"><span class="big-ico">🚆</span>Keine aktive Fahrt.<br>
+      Unter <b>Abfahrten</b> eine Fahrt antippen und „Ich fahre mit“ wählen – oder bei einer <b>Verbindung</b> „Ich bin unterwegs“.</div>`;
+    return;
+  }
+  main.innerHTML = `
+    <div id="fis" class="fis">${skelRows(3)}</div>
+    <div id="fis-change"></div>
+    <div class="ride-tools">
+      <button class="btn ghost" id="wake" aria-pressed="false">💡 Bildschirm anlassen</button>
+      <button class="btn ghost" id="ride-end">Fahrt beenden</button>
+    </div>
+    <div class="status" id="status"></div>
+    <p class="hint ride-hint">Zeiten aus der ÖBB-Fahrplanauskunft mit Echtzeit – die Anzeige rechnet live mit und lädt alle 30 Sekunden neu.</p>`;
+
+  const fis = $('#fis');
+  const status = $('#status');
+  const data = []; // je Teilstrecke: { det, seg }
+  let alerted = '';
+
+  $('#ride-end').addEventListener('click', () => { store.set('ride', null); stopRide(); go('/'); });
+  const wakeBtn = $('#wake');
+  if (!('wakeLock' in navigator)) wakeBtn.hidden = true;
+  wakeBtn.addEventListener('click', async () => {
+    if (wakeWanted) { wakeWanted = false; wakeLock?.release().catch(() => {}); wakeLock = null; }
+    else wakeWanted = await requestWake();
+    wakeBtn.setAttribute('aria-pressed', String(wakeWanted));
+  });
+
+  // aktuelle Teilstrecke: die erste, deren Ausstieg noch nicht vorbei ist
+  function currentLeg() {
+    for (let k = 0; k < ride.legs.length; k++) {
+      const d = data[k];
+      if (!d) return k;
+      const last = d.seg[d.seg.length - 1];
+      if (Date.now() < (evTime(last?.arr) || evTime(last?.dep) || 0) + 60000) return k;
+    }
+    return ride.legs.length - 1;
+  }
+
+  function draw() {
+    const k = currentLeg();
+    const d = data[k];
+    if (!d) return;
+    const { det, seg } = d;
+    if (!seg.length) { fis.innerHTML = '<div class="fis-msg">Für diese Fahrt gibt es keine Halte mehr.</div>'; return; }
+    const { phase, i } = ridePhase(seg);
+    const exit = seg[seg.length - 1];
+    const cur = seg[i];
+    const isExit = i === seg.length - 1;
+    const curEv = phase === 'wait' || phase === 'at' ? cur.dep || cur.arr : cur.arr || cur.dep;
+    const word = phase === 'wait' || phase === 'at' ? 'ab' : 'an';
+    const label = phase === 'wait' ? 'Abfahrt' : phase === 'at' ? (isExit ? 'Angekommen' : 'Halt') : phase === 'arrived' ? 'Angekommen' : isExit ? 'Nächster Halt · Ausstieg' : 'Nächster Halt';
+    const pf = platformHtml(curEv, pfLabel(det.line));
+    const exitArr = evTime(exit.arr) || evTime(exit.dep);
+
+    // Vibration kurz vor dem Ausstieg (einmal je Teilstrecke)
+    if (isExit && phase === 'moving' && minsUntil(exitArr) <= 2 && alerted !== `${k}`) {
+      alerted = `${k}`;
+      navigator.vibrate?.([250, 120, 250]);
+    }
+
+    const upcoming = phase === 'arrived' ? [] : seg.slice(i + 1, -1).filter((s) => s !== exit);
+    const shown = upcoming.slice(0, 4);
+    const row = (s, cls, inner, t) => `
+      <div class="fis-row ${cls}">
+        <div class="fis-t">${t}</div>
+        <div class="fis-r"><i></i></div>
+        <div class="fis-n">${inner}</div>
+      </div>`;
+
+    fis.innerHTML = `
+      <div class="fis-top t-${esc(det.line.type)}">
+        ${lineBadge(det.line)}
+        <span class="fis-dir">→ ${esc(det.direction)}</span>
+        ${ride.legs.length > 1 ? `<span class="fis-leg">${k + 1}/${ride.legs.length}</span>` : ''}
+      </div>
+      ${row(null, 'fis-head', `<div class="fis-remain">${phase === 'arrived' ? '' : `bis ${esc(exit.stop?.name || '')}<br><b>${inText(exitArr)}</b>`}</div>`, clockSvg())}
+      ${row(cur, `is-next ${isExit ? 'is-exit' : ''} ${phase}`, `
+          <div class="fis-lbl">${label}</div>
+          <div class="fis-big">${esc(cur.stop?.name || '')}</div>
+          ${pf ? `<div class="fis-pf">${pf}</div>` : ''}`,
+        `${phase === 'arrived' ? '' : `<div class="fis-in">${phase === 'at' ? 'Abfahrt ' : ''}${inText(evTime(curEv))}</div>`}${fisTime(curEv, word, true)}`)}
+      <div class="fis-list ${upcoming.length > shown.length ? 'more' : ''}">
+        ${shown.map((s) => row(s, (s.arr || s.dep)?.cancelled ? 'is-cncl' : '', `<div class="fis-name">${esc(s.stop?.name || '')}</div>`, fisTime(s.arr || s.dep, 'an'))).join('')}
+      </div>
+      ${isExit ? '' : row(exit, 'fis-final', `<div class="fis-name">${esc(exit.stop?.name || '')}</div>`, fisTime(exit.arr || exit.dep, 'an'))}
+      ${messagesHtml(det.messages, 2) ? `<div class="fis-msgs">${messagesHtml(det.messages, 2)}</div>` : ''}`;
+    setClock(fis);
+
+    // Umstieg zur nächsten Teilstrecke
+    const nx = data[k + 1];
+    const box = $('#fis-change');
+    if (nx?.seg.length) {
+      const board = nx.seg[0];
+      const dep = board.dep;
+      const margin = dep && exitArr ? Math.round((evTime(dep) - exitArr) / 60000) : null;
+      const cls = dep?.cancelled || (margin != null && margin < 2) ? 'bad' : margin != null && margin < 5 ? 'warn' : 'ok';
+      box.innerHTML = `
+        <div class="card change ${cls}">
+          <div class="change-lbl">Umstieg in ${esc(board.stop?.name || '')}</div>
+          <div class="change-main">${lineBadge(nx.det.line)}<span class="change-dir">→ ${esc(nx.det.direction)}</span></div>
+          <div class="change-sub">ab ${fmtTime(dep?.planned)} ${delayChip(dep)} ${platformHtml(dep, pfLabel(nx.det.line))}
+            ${margin != null ? `<span class="chip ${cls}">${dep?.cancelled ? 'Anschluss fällt aus' : margin < 0 ? 'Anschluss gefährdet' : `${margin} min Umstiegszeit`}</span>` : ''}</div>
+        </div>`;
+    } else box.innerHTML = '';
+  }
+
+  async function load() {
+    try {
+      const k = currentLeg();
+      const idx = [k, k + 1].filter((n) => n < ride.legs.length);
+      const res = await Promise.all(idx.map((n) => api.journeyDetails(ride.legs[n].jid)));
+      res.forEach((det, m) => { data[idx[m]] = { det, seg: rideSegment(det.stops, ride.legs[idx[m]]) }; });
+      if (currentLeg() !== k) { load(); return; } // Teilstrecke wurde gewechselt → nächste laden
+      // Fahrt bleibt bis 30 min nach der letzten Ankunft aktiv
+      const lastD = data[ride.legs.length - 1];
+      if (lastD) {
+        const end = lastD.seg[lastD.seg.length - 1];
+        ride.until = (evTime(end?.arr) || Date.now()) + 30 * 60000;
+        store.set('ride', ride);
+      }
+      draw();
+      setStatus(status, liveStatus(true));
+    } catch (e) {
+      setStatus(status, esc(e.message), true);
+      if (!data.length) fis.innerHTML = `<div class="fis-msg">${esc(e.message)}</div>`;
+    }
+  }
+
+  load();
+  setRefresh(load, 30);
+  let n = 0;
+  rideTimer = setInterval(() => {
+    if (document.hidden) return;
+    setClock(fis);
+    if (++n % 5 === 0) draw(); // Minuten-Anzeige und Halt-Wechsel alle 5 s neu berechnen
+  }, 1000);
 }
 
 // ---------- Ansicht: Favoriten / Start ----------
@@ -1215,6 +1457,7 @@ function renderHome() {
 
   main.innerHTML = `
     <div class="greet"><h1>${greeting()} 👋</h1><p>${esc(longDayFmt.format(new Date()))}</p></div>
+    ${activeRide() ? '<a class="card ride-banner" href="#/ride"><span class="rb-ico">🚆</span><span><b>Du bist unterwegs</b><small>Anzeige „Nächster Halt“ öffnen</small></span><span class="rb-go">›</span></a>' : ''}
     <div class="status" id="status"></div>
     ${hasFavs ? '' : `
       <div class="card pad">
@@ -1546,8 +1789,24 @@ function renderInfo() {
     </section>
 
     <section class="card pad info">
+      <h2>Ich fahre mit – Anzeige wie im Zug</h2>
+      <p>Vorbild ist die Fahrgastinformation im Railjet und Cityjet: Uhr, rote Linie mit den Halten, grün „Nächster Halt“,
+      Echtzeit in Orange und die Plan-Zeit durchgestrichen. Starten lässt sie sich unter <b>Abfahrten</b> (Fahrt antippen → „Ich fahre mit“)
+      oder bei einer <b>Verbindung</b> („Ich bin unterwegs“) – dann auch mit Umstieg und Umstiegszeit.</p>
+      <ul class="info-list">
+        <li><b>Woher die Daten kommen:</b> Die Anzeige im Zug liest ihre Daten aus dem Zug-WLAN (ÖBB Railnet), das nur im Zug erreichbar ist.
+        Öffi Live nimmt stattdessen den Fahrtverlauf der ÖBB-Fahrplanauskunft (<code>JourneyDetails</code>) mit Echtzeit – das funktioniert
+        überall mit Handy-Netz, auch im Bus und in der Straßenbahn.</li>
+        <li><b>Wo bin ich gerade?</b> Die App vergleicht die Uhrzeit mit den Echtzeit-Ankunfts- und Abfahrtszeiten: vor der Abfahrt,
+        an einem Halt oder unterwegs zum nächsten. Neu geladen wird alle 30 Sekunden, gerechnet jede Sekunde. Eine Geschwindigkeit gibt es
+        daher nicht.</li>
+        <li><b>Kurz vor dem Ausstieg</b> vibriert das Handy (wenn die App offen ist). Optional bleibt der Bildschirm an (Wake-Lock-Schnittstelle).</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
       <h2>Verbindung teilen</h2>
-      <p>Jede aufgeklappte Verbindung hat den Knopf <b>„Diese Verbindung teilen“</b> – praktisch, wenn man für jemand anderen nachschaut.</p>
+      <p>Jede aufgeklappte Verbindung hat den Knopf <b>„Teilen“</b> – praktisch, wenn man für jemand anderen nachschaut.</p>
       <ul class="info-list">
         <li><b>Als Bild:</b> Die App zeichnet die Verbindung selbst als Bild (HTML-Canvas, ohne fremde Dienste): Zeiten, Dauer, Linien,
         Gleise, Umstiege und Verspätungen zum Zeitpunkt „Stand“. Am Handy öffnet sich das Teilen-Menü (z. B. WhatsApp), am PC landet das Bild
