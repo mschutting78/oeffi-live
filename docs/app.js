@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1120,8 +1120,10 @@ function renderInfo() {
         und speichert die Favoriten im Schlüssel-Wert-Speicher Cloudflare KV. Beim ersten Anmelden werden Gerät und Konto zusammengeführt.</li>
         <li><b>Updates:</b> Ein Service Worker hält die App offline bereit und prüft bei jedem Öffnen auf eine neue Version (Versionsnummer unten).
         Ist eine da, lädt sich die App einmal selbst neu.</li>
-        <li><b>Veröffentlichen:</b> App-Änderungen per <code>git push</code> zu GitHub (nach ca. 30 Sekunden online);
-        Worker-Änderungen per <code>wrangler deploy</code> (Kommandozeilen-Tool von Cloudflare).</li>
+        <li><b>Veröffentlichen:</b> App-Änderungen per <code>git push</code> zu GitHub (nach ca. 30 Sekunden online).
+        Worker-Änderungen mit Wrangler, dem Kommandozeilen-Tool von Cloudflare: im Ordner <code>worker</code> den Befehl
+        <code>npm run deploy</code> ausführen. Öffi Live hat dafür ein <b>eigenes Wrangler</b> (festgelegt in <code>package.json</code>) –
+        unabhängig von anderen Projekten auf demselben PC.</li>
         <li><b>Kosten:</b> 0 € für Betrieb – GitHub Pages, Cloudflare Workers, Access und KV im Gratis-Tarif; nur die Domain kostet.</li>
       </ul>
     </section>
@@ -1135,6 +1137,8 @@ function renderInfo() {
         <li><b>Zeichensätze:</b> Ein falsch eingelesenes UTF-8 macht aus „ü“ ein „Ã¼“ und zerstört Emojis. Werkzeuge müssen dieselbe Kodierung verwenden.</li>
         <li><b>Anmeldung sicher prüfen:</b> Einem mitgeschickten Namen oder Header darf man nicht trauen – nur einem kryptografisch signierten Token, dessen Signatur geprüft wird.</li>
         <li><b>Daten pro Adresse:</b> Browser-Speicher ist an die Adresse gebunden. Nach dem Umzug auf die eigene Domain waren die Favoriten deshalb „weg“ – daraus entstand die Konto-Synchronisierung.</li>
+        <li><b>Projekte sauber trennen:</b> Anfangs wurde das Veröffentlichungs-Werkzeug eines anderen Projekts mitbenutzt. Funktioniert – aber eine
+        Änderung dort hätte Öffi Live unbemerkt kaputt machen können. Darum bekommt jedes Projekt seine eigenen Werkzeuge in einer eigenen <code>package.json</code>.</li>
         <li><b>Inoffizielle Schnittstellen</b> funktionieren, können sich aber jederzeit ändern – für ein echtes Produkt bräuchte man einen offiziellen Datenzugang.</li>
       </ul>
     </section>
