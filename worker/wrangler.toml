@@ -1,0 +1,24 @@
+# Öffi Live – Cloudflare Worker
+# Deploy (im Ordner worker):  wrangler deploy
+# Variablen (ALLOWED_ORIGINS, ACCESS_TEAM, ACCESS_AUD, SYNC_EMAILS) werden im Dashboard gepflegt
+# und durch keep_vars beim Deploy NICHT überschrieben.
+
+name = "oeffi-live"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+# workers.dev-Adresse bleibt aktiv (wird von der github.io-Version der App genutzt)
+workers_dev = true
+
+# Eigene Domain
+routes = [
+  { pattern = "oeffi.schutting.win", custom_domain = true }
+]
+
+# Im Dashboard gesetzte Variablen beibehalten
+keep_vars = true
+
+# Speicher für die Konto-Synchronisierung
+[[kv_namespaces]]
+binding = "FAVS"
+id = "9f2720f9cbf24eaa94732e5539ae13f8"
