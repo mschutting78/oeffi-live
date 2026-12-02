@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '24.1';
+const APP_VERSION = '25';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -33,6 +33,9 @@ const ICON = {
   board: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg>',
   route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.5 6H15a3.5 3.5 0 010 7H9a3.5 3.5 0 000 7h6.5"/></svg>',
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg>',
+  image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M20 16l-5-5-8 8"/></svg>',
+  link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1-1"/></svg>',
   pin: '<svg viewBox="0 0 24 24" width="20" height="20" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0113 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
   moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>',
@@ -637,12 +640,304 @@ function legsHtml(j) {
   }).join('');
 }
 
-function journeyCard(j, idx, open) {
+// ---------- Verbindung teilen: als Bild oder als Link ----------
+const firstRide = (j) => j.legs.find((l) => l.type === 'ride');
+// Eindeutiger Schlüssel einer Verbindung (bleibt beim Aktualisieren gleich)
+const journeyKey = (j) => `${j.from.dep?.planned?.getTime() || 0}|${firstRide(j)?.line.name || ''}`;
+// Kurzform für Links: "17:56|RJX 132"
+const journeyPick = (j) => `${fmtTime(j.from.dep?.planned)}|${firstRide(j)?.line.name || ''}`;
+const localInputFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+function viennaInputValue(d) {
+  const p = Object.fromEntries(localInputFmt.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+const isTouchDevice = () => matchMedia('(pointer: coarse)').matches;
+
+function journeyLink(j, route) {
+  const dep = j.from.dep?.planned;
+  return location.origin + location.pathname + href('/route', {
+    from: route.from.lid, fromName: route.from.name, to: route.to.lid, toName: route.to.name,
+    when: dep ? viennaInputValue(dep) : '', pick: journeyPick(j),
+  });
+}
+
+function delayText(ev) {
+  if (!ev) return '';
+  if (ev.cancelled) return ' ❌ fällt aus';
+  return ev.delay > 0 ? ` (+${ev.delay}′)` : '';
+}
+function journeyText(j) {
+  const dep = j.from.dep;
+  const arr = j.to.arr;
+  const lines = [
+    `🚆 ${j.from.stop?.name || ''} ${fmtTime(dep?.planned)} → ${j.to.stop?.name || ''} ${fmtTime(arr?.planned)}`,
+    `📅 ${dep?.planned ? dayFmt.format(dep.planned) : ''} · ⏱ ${fmtDur(j.duration)} · ${j.changes === 0 ? 'direkt' : `${j.changes}× umsteigen`}`,
+  ];
+  j.legs.filter((l) => l.type === 'ride').forEach((l) => {
+    const pf = l.from.dep?.platform ? `, ${pfLabel(l.line)} ${l.from.dep.platform}` : '';
+    lines.push(`• ${l.line.name}${pf}: ${fmtTime(l.from.dep?.planned)}${delayText(l.from.dep)} ${l.from.stop?.name || ''}`
+      + ` → ${fmtTime(l.to.arr?.planned)}${delayText(l.to.arr)} ${l.to.stop?.name || ''}`);
+  });
+  return lines.join('\n');
+}
+
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="toast" role="status">${esc(msg)}</div>`);
+  setTimeout(() => document.querySelector('.toast')?.remove(), 3500);
+}
+
+function closeShareSheet() { document.getElementById('share-sheet')?.remove(); }
+function openShareSheet(j, route) {
+  closeShareSheet();
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="sheet-bg" id="share-sheet">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Verbindung teilen">
+        <div class="sheet-title">Verbindung teilen</div>
+        <div class="sheet-sub">${esc(j.from.stop?.name || '')} ${fmtTime(j.from.dep?.planned)} → ${esc(j.to.stop?.name || '')} ${fmtTime(j.to.arr?.planned)}</div>
+        <button class="sheet-btn" data-act="img">${ICON.image}<span><b>Als Bild</b><small>Übersicht als Foto – sofort lesbar, z. B. in WhatsApp</small></span></button>
+        <button class="sheet-btn" data-act="link">${ICON.link}<span><b>Als Link</b><small>Text + Link – der Empfänger sieht Verspätungen live</small></span></button>
+        <button class="link-btn sheet-cancel" data-act="close">Abbrechen</button>
+      </div>
+    </div>`);
+  const bg = document.getElementById('share-sheet');
+  bg.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (e.target === bg || act === 'close') closeShareSheet();
+    else if (act === 'img') shareImage(j, route);
+    else if (act === 'link') shareLink(j, route);
+  });
+}
+
+async function shareLink(j, route) {
+  const text = `${journeyText(j)}\n\nLive verfolgen: ${journeyLink(j, route)}`;
+  if (isTouchDevice() && navigator.share) {
+    try { await navigator.share({ text }); closeShareSheet(); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Text mit Link kopiert – z. B. in WhatsApp einfügen');
+  } catch {
+    window.prompt('Zum Kopieren:', text);
+  }
+  closeShareSheet();
+}
+
+async function shareImage(j, route) {
+  const name = `Verbindung ${fmtTime(j.from.dep?.planned).replace(':', '')}.png`;
+  // Am Handy: Teilen-Menü mit Bild
+  if (isTouchDevice() && navigator.share && navigator.canShare) {
+    try {
+      const blob = await journeyImage(j);
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: journeyText(j).split('\n')[0] });
+        closeShareSheet();
+        return;
+      }
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  // Am PC: in die Zwischenablage (Bild wird direkt im Klick erzeugt), sonst herunterladen
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': journeyImage(j) })]);
+    toast('Bild kopiert – in WhatsApp Web mit Strg+V einfügen');
+  } catch {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await journeyImage(j));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('Bild heruntergeladen');
+  }
+  closeShareSheet();
+}
+
+// Zeichnet die Verbindung als Bild (helles Design, gut lesbar in Chats). Ergebnis: PNG-Blob.
+const LINE_COLORS = {
+  longdistance: '#e5173f', regional: '#3b6cf6', sbahn: '#0ea5e9', tram: '#d6338a',
+  bus: '#64748b', subway: '#16a34a', ship: '#0891b2', sev: '#eab308', other: '#6b7280',
+};
+async function journeyImage(j) {
+  try { await document.fonts?.ready; } catch { /* egal */ }
+  const W = 540;
+  const PAD = 26;
+  const S = 2; // doppelte Auflösung für scharfe Schrift
+  const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const C = { text: '#12151c', muted: '#6b7280', faint: '#9aa1ad', line: '#e5e7eb', ok: '#059669', warn: '#d97706', bad: '#dc2626' };
+  const dep = j.from.dep;
+  const arr = j.to.arr;
+
+  const font = (ctx, size, weight = 400) => { ctx.font = `${weight} ${size}px ${FONT}`; };
+  const fit = (ctx, text, maxW) => {
+    let t = String(text || '');
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+    return `${t}…`;
+  };
+  const evColor = (ev) => (ev?.cancelled || ev?.delay >= 5 ? C.bad : ev?.delay >= 2 ? C.warn : C.ok);
+  const evText = (ev) => {
+    if (!ev) return '';
+    if (ev.cancelled) return 'Ausfall';
+    if (ev.delay == null) return '';
+    if (ev.delay <= 0) return ev.delay < 0 ? fmtTime(ev.realtime) : 'pünktlich';
+    return `+${ev.delay}′ · ${fmtTime(ev.realtime)}`;
+  };
+  const roundRect = (ctx, x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  };
+
+  // Zeichnet alles; mit draw=false wird nur die nötige Höhe ermittelt
+  function paint(ctx, draw) {
+    let y = 0;
+    const TX = PAD + 74; // Textspalte der Haltestellen
+    if (draw) {
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, '#e5173f'); g.addColorStop(1, '#ff7a3d');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, 58);
+      ctx.fillStyle = '#fff'; font(ctx, 20, 800); ctx.textBaseline = 'middle';
+      ctx.fillText('🚆 Öffi Live', PAD, 29);
+      font(ctx, 14, 600); ctx.textAlign = 'right';
+      ctx.fillText(dep?.planned ? dayFmt.format(dep.planned) : '', W - PAD, 29);
+      ctx.textAlign = 'left';
+    }
+    y = 58 + 30;
+    ctx.textBaseline = 'alphabetic';
+    // Titel
+    font(ctx, 22, 800);
+    if (draw) { ctx.fillStyle = C.text; ctx.fillText(fit(ctx, j.from.stop?.name, W - 2 * PAD), PAD, y); }
+    y += 26;
+    font(ctx, 17, 600);
+    if (draw) { ctx.fillStyle = C.muted; ctx.fillText(fit(ctx, `→ ${j.to.stop?.name || ''}`, W - 2 * PAD), PAD, y); }
+    y += 44;
+    // Große Zeiten mit Dauer
+    font(ctx, 38, 800);
+    if (draw) {
+      ctx.fillStyle = C.text;
+      ctx.fillText(fmtTime(dep?.planned), PAD, y);
+      ctx.textAlign = 'right'; ctx.fillText(fmtTime(arr?.planned), W - PAD, y); ctx.textAlign = 'left';
+      const x1 = PAD + 118; const x2 = W - PAD - 118; const my = y - 13;
+      const g2 = ctx.createLinearGradient(x1, 0, x2, 0);
+      g2.addColorStop(0, C.ok); g2.addColorStop(1, '#e5173f');
+      ctx.strokeStyle = g2; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x1, my); ctx.lineTo(x2, my); ctx.stroke();
+      font(ctx, 14, 700);
+      const dur = `⏱ ${fmtDur(j.duration)}`;
+      const dw = ctx.measureText(dur).width + 20;
+      ctx.fillStyle = '#fff'; roundRect(ctx, (W - dw) / 2, my - 13, dw, 26, 13); ctx.fill();
+      ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = C.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(dur, W / 2, my); ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+    }
+    y += 24;
+    font(ctx, 14, 700);
+    if (draw) {
+      ctx.fillStyle = evColor(dep); ctx.fillText(evText(dep), PAD, y);
+      ctx.textAlign = 'right'; ctx.fillStyle = evColor(arr); ctx.fillText(evText(arr), W - PAD, y); ctx.textAlign = 'left';
+      ctx.fillStyle = C.muted; ctx.textAlign = 'center'; font(ctx, 13, 600);
+      ctx.fillText(j.changes === 0 ? 'direkt' : `${j.changes}× umsteigen`, W / 2, y); ctx.textAlign = 'left';
+    }
+    y += 22;
+    if (draw) { ctx.fillStyle = C.line; ctx.fillRect(PAD, y, W - 2 * PAD, 1); }
+    y += 26;
+
+    // Teilstrecken als Zeitleiste
+    const stopRow = (ev, name, platform, label, color) => {
+      font(ctx, 17, 800);
+      if (draw) {
+        ctx.fillStyle = C.text; ctx.fillText(fmtTime(ev?.planned), PAD, y);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(TX - 14, y - 6, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      const pf = platform ? `${/^\d/.test(platform) ? `${label} ` : ''}${platform}` : '';
+      font(ctx, 13, 600);
+      const pfW = pf ? ctx.measureText(pf).width + 8 : 0;
+      font(ctx, 16, 700);
+      if (draw) {
+        ctx.fillStyle = C.text; ctx.fillText(fit(ctx, name, W - PAD - TX - pfW), TX, y);
+        if (pf) { font(ctx, 13, 600); ctx.fillStyle = ev?.platformChanged ? C.bad : C.muted; ctx.textAlign = 'right'; ctx.fillText(pf, W - PAD, y); ctx.textAlign = 'left'; }
+      }
+      const et = evText(ev);
+      if (et && et !== 'pünktlich') {
+        y += 18; font(ctx, 12.5, 700);
+        if (draw) { ctx.fillStyle = evColor(ev); ctx.fillText(et, PAD, y); }
+      } else if (et === 'pünktlich') {
+        y += 18; font(ctx, 12.5, 700);
+        if (draw) { ctx.fillStyle = C.ok; ctx.fillText('pünktlich', PAD, y); }
+      }
+    };
+
+    j.legs.forEach((l) => {
+      if (l.type === 'ride') {
+        const color = LINE_COLORS[l.line.type] || LINE_COLORS.other;
+        const top = y - 6;
+        const label = pfLabel(l.line);
+        stopRow(l.from.dep, l.from.stop?.name, l.from.dep?.platform, label, color);
+        y += 30;
+        // Linie + Richtung
+        font(ctx, 13.5, 800);
+        const bw = ctx.measureText(l.line.name).width + 16;
+        if (draw) {
+          ctx.fillStyle = color; roundRect(ctx, TX, y - 17, bw, 24, 6); ctx.fill();
+          ctx.fillStyle = l.line.type === 'sev' ? '#111' : '#fff'; ctx.fillText(l.line.name, TX + 8, y);
+        }
+        font(ctx, 13.5, 500);
+        const extra = `→ ${l.direction || ''}${l.stops.length ? ` · ${l.stops.length} Zwischenhalt${l.stops.length > 1 ? 'e' : ''}` : ''}`;
+        if (draw) {
+          ctx.fillStyle = C.muted; ctx.fillText(fit(ctx, extra, W - PAD - TX - bw - 10), TX + bw + 10, y);
+          if (l.cancelled) { font(ctx, 13, 800); ctx.fillStyle = C.bad; ctx.fillText('Fällt aus', TX, y + 20); }
+        }
+        if (l.cancelled) y += 20;
+        y += 34;
+        stopRow(l.to.arr, l.to.stop?.name, l.to.arr?.platform, label, color);
+        if (draw) {
+          ctx.strokeStyle = color; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(TX - 14, top + 6); ctx.lineTo(TX - 14, y - (evText(l.to.arr) ? 24 : 12)); ctx.stroke();
+        }
+        y += 30;
+      } else {
+        font(ctx, 13.5, 600);
+        const txt = l.type === 'transfer'
+          ? `↔ Umstieg${l.duration ? ` · ${l.duration} min` : ''}`
+          : `🚶 Fußweg${l.duration ? ` ${l.duration} min` : ''}${l.distance ? ` · ${l.distance} m` : ''}`;
+        if (draw) { ctx.fillStyle = C.muted; ctx.fillText(txt, TX, y - 4); }
+        y += 28;
+      }
+    });
+
+    // Fußzeile
+    if (draw) { ctx.fillStyle = C.line; ctx.fillRect(PAD, y - 6, W - 2 * PAD, 1); }
+    y += 18;
+    font(ctx, 12.5, 600);
+    if (draw) {
+      ctx.fillStyle = C.faint;
+      ctx.fillText(`Stand ${fmtTime(new Date())} · Echtzeit ohne Gewähr`, PAD, y);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#e5173f'; ctx.fillText('oeffi.schutting.win', W - PAD, y); ctx.textAlign = 'left';
+    }
+    return y + PAD;
+  }
+
+  const measure = document.createElement('canvas').getContext('2d');
+  const H = Math.ceil(paint(measure, false));
+  const canvas = document.createElement('canvas');
+  canvas.width = W * S;
+  canvas.height = H * S;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(S, S);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  paint(ctx, true);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild konnte nicht erstellt werden.'))), 'image/png'));
+}
+
+function journeyCard(j, idx, open, picked = false) {
   const dep = j.from.dep;
   const arr = j.to.arr;
   const dayNote = dep?.planned && !sameDay(dep.planned, new Date()) ? `${dayFmt.format(dep.planned)} · ` : '';
   return `
-    <article class="card jny ${j.cancelled ? 'is-cncl' : ''}">
+    <article class="card jny ${j.cancelled ? 'is-cncl' : ''} ${picked ? 'picked' : ''}" data-jcard="${idx}">
       <button class="jny-head" data-idx="${idx}" aria-expanded="${open}">
         <div class="tl">
           <div><div class="tl-time">${fmtTime(dep?.planned)}</div><div class="tl-rt">${rtLine(dep)}</div><div class="mini-dur">${durHtml(j.duration)}</div></div>
@@ -655,7 +950,10 @@ function journeyCard(j, idx, open) {
         </div>
         ${j.cancelled ? '<div style="margin-top:8px"><span class="chip bad">Teilausfall – Details ansehen</span></div>' : ''}
       </button>
-      <div class="legs" ${open ? '' : 'hidden'}>${legsHtml(j)}</div>
+      <div class="legs" ${open ? '' : 'hidden'}>
+        <div class="jny-share"><button class="btn ghost" data-share="${idx}">${ICON.share} Diese Verbindung teilen</button></div>
+        ${legsHtml(j)}
+      </div>
     </article>`;
 }
 
@@ -664,6 +962,8 @@ function renderRoute(params) {
   const to = params.get('to') ? { lid: params.get('to'), name: params.get('toName') || '' } : null;
   const arrival = params.get('arr') === '1';
   const when = params.get('when') || '';
+  const pick = params.get('pick') || ''; // geteilte Verbindung, z. B. "17:56|RJX 132"
+  const live = !when || !!pick; // geteilte Verbindungen werden trotz fester Zeit live aktualisiert
   const state = { from, to };
   const nav = (over = {}) => {
     const p = { ...state, arrival, when, ...over };
@@ -726,20 +1026,23 @@ function renderRoute(params) {
   let list = [];
   let later = null;
   let earlier = null;
-  const opened = new Set();
+  const opened = new Set(); // Schlüssel der aufgeklappten Verbindungen
+  let pickedKey = null;
+  let scrolledToPick = false;
 
   function draw() {
     out.innerHTML = list.length ? `
       ${earlier ? '<div class="pager"><button class="btn ghost" id="earlier">↑ Frühere Verbindungen</button></div>' : ''}
-      ${list.map((j, i) => journeyCard(j, i, opened.has(i))).join('')}
+      ${list.map((j, i) => journeyCard(j, i, opened.has(journeyKey(j)), journeyKey(j) === pickedKey)).join('')}
       ${later ? '<div class="pager"><button class="btn ghost" id="later">↓ Spätere Verbindungen</button></div>' : ''}`
       : '<div class="empty"><span class="big-ico">🤷</span>Keine Verbindungen gefunden.</div>';
     $$('.jny-head', out).forEach((b) => b.addEventListener('click', () => {
-      const i = +b.dataset.idx;
-      if (opened.has(i)) opened.delete(i); else opened.add(i);
-      b.setAttribute('aria-expanded', String(opened.has(i)));
-      b.nextElementSibling.hidden = !opened.has(i);
+      const key = journeyKey(list[+b.dataset.idx]);
+      if (opened.has(key)) opened.delete(key); else opened.add(key);
+      b.setAttribute('aria-expanded', String(opened.has(key)));
+      b.nextElementSibling.hidden = !opened.has(key);
     }));
+    $$('[data-share]', out).forEach((b) => b.addEventListener('click', () => openShareSheet(list[+b.dataset.share], { from, to })));
     $('#later', out)?.addEventListener('click', () => page('later'));
     $('#earlier', out)?.addEventListener('click', () => page('earlier'));
   }
@@ -750,8 +1053,17 @@ function renderRoute(params) {
       list = res.journeys;
       later = res.later;
       earlier = res.earlier;
+      // Geteilte Verbindung suchen, hervorheben und aufklappen
+      if (pick && !pickedKey) {
+        const hit = list.find((j) => journeyPick(j) === pick);
+        if (hit) { pickedKey = journeyKey(hit); opened.add(pickedKey); }
+      }
       draw();
-      setStatus(status, liveStatus(!when));
+      if (pickedKey && !scrolledToPick) {
+        scrolledToPick = true;
+        $('.jny.picked', out)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      setStatus(status, liveStatus(live));
     } catch (e) {
       setStatus(status, esc(e.message), true);
       out.innerHTML = '';
@@ -763,14 +1075,7 @@ function renderRoute(params) {
     try {
       const res = await api.journeys(from.lid, to.lid, { arrival, ctx: dir === 'later' ? later : earlier });
       if (dir === 'later') { list = list.concat(res.journeys); later = res.later; }
-      else {
-        const shift = res.journeys.length;
-        list = res.journeys.concat(list);
-        earlier = res.earlier;
-        const moved = [...opened].map((i) => i + shift);
-        opened.clear();
-        moved.forEach((i) => opened.add(i));
-      }
+      else { list = res.journeys.concat(list); earlier = res.earlier; }
       draw();
       setStatus(status, liveStatus(false));
     } catch (e) {
@@ -780,7 +1085,7 @@ function renderRoute(params) {
 
   out.innerHTML = skeleton(4);
   load();
-  if (!when) setRefresh(load, 60);
+  if (live) setRefresh(load, 60);
 }
 
 // ---------- Ansicht: Favoriten / Start ----------
@@ -1182,6 +1487,20 @@ function renderInfo() {
       <h2>Entstehung</h2>
       <p>Konzept, Anforderungen und Tests: Markus Schutting. Programmiert mit Unterstützung der KI Claude (Anthropic) über Claude Code –
       Schritt für Schritt im Dialog, von der ersten Idee bis zur eigenen Domain mit Anmeldung.</p>
+    </section>
+
+    <section class="card pad info">
+      <h2>Verbindung teilen</h2>
+      <p>Jede aufgeklappte Verbindung hat den Knopf <b>„Diese Verbindung teilen“</b> – praktisch, wenn man für jemand anderen nachschaut.</p>
+      <ul class="info-list">
+        <li><b>Als Bild:</b> Die App zeichnet die Verbindung selbst als Bild (HTML-Canvas, ohne fremde Dienste): Zeiten, Dauer, Linien,
+        Gleise, Umstiege und Verspätungen zum Zeitpunkt „Stand“. Am Handy öffnet sich das Teilen-Menü (z. B. WhatsApp), am PC landet das Bild
+        in der Zwischenablage. Das Bild ist eine <b>Momentaufnahme</b>.</li>
+        <li><b>Als Link:</b> Ein fertiger Text mit allen Teilstrecken plus Link. Der Link öffnet <b>genau diese Verbindung</b>, hervorgehoben und
+        aufgeklappt, und aktualisiert die Verspätungen <b>live</b> – der Empfänger braucht weder Anmeldung noch installierte App.</li>
+        <li><b>Technik:</b> Der Link enthält Start, Ziel, Abfahrtszeit und Linie (z. B. „17:56 | RJX 132“). Damit sucht die App beim Öffnen
+        dieselbe Verbindung erneut bei der ÖBB-Auskunft – gespeichert wird dabei nichts.</li>
+      </ul>
     </section>
 
     <section class="card pad info">
