@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '26.1';
+const APP_VERSION = '26.2';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -706,34 +706,26 @@ function journeyLink(j, route) {
   });
 }
 
-function delayText(ev) {
-  if (!ev) return '';
-  if (ev.cancelled) return ' ❌ fällt aus';
-  return ev.delay > 0 ? ` (+${ev.delay}′)` : '';
-}
 const durWords = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
-const LINE_EMOJI = { longdistance: '🚆', regional: '🚆', sbahn: '🚈', bus: '🚌', sev: '🚌', tram: '🚋', subway: '🚇', ship: '⛴️' };
-// Text für WhatsApp & Co. (*fett* wird dort fett dargestellt)
+// Text für WhatsApp & Co. – bewusst schlicht, ohne Symbole (*fett* wird dort fett dargestellt).
+// Die Vorschau-Karte des Links zeigt Strecke und Zeiten zusätzlich groß an.
 function journeyText(j) {
   const dep = j.from.dep;
   const arr = j.to.arr;
-  const lines = [
-    `🚆 *${j.from.stop?.name || ''} → ${j.to.stop?.name || ''}*`,
-    `📅 ${dep?.planned ? dayFmt.format(dep.planned) : ''} · ab *${fmtTime(dep?.planned)}*${delayText(dep)} · an *${fmtTime(arr?.planned)}*${delayText(arr)}`,
-    `⏱ ${durWords(j.duration)} · ${j.changes === 0 ? 'direkt' : `${j.changes}× umsteigen`}`,
-    '',
-  ];
-  j.legs.forEach((l) => {
-    if (l.type === 'ride') {
-      const pf = l.from.dep?.platform ? ` · ${pfLabel(l.line)} ${l.from.dep.platform}` : '';
-      lines.push(`${LINE_EMOJI[l.line.type] || '🚆'} *${l.line.name}* ${fmtTime(l.from.dep?.planned)}${delayText(l.from.dep)} ${l.from.stop?.name || ''}${pf}`);
-      lines.push(`     → ${fmtTime(l.to.arr?.planned)}${delayText(l.to.arr)} ${l.to.stop?.name || ''}`);
-    } else if (l.type === 'walk' && l.duration) {
-      lines.push(`🚶 ${l.duration} min Fußweg${l.to.stop?.name ? ` zu ${l.to.stop.name}` : ''}`);
-    } else if (l.type === 'transfer' && l.duration) {
-      lines.push(`↔️ ${l.duration} min Umstieg`);
-    }
-  });
+  const rides = j.legs.filter((l) => l.type === 'ride');
+  const day = dep?.planned ? dayFmt.format(dep.planned) : '';
+  const pf = (l) => (l.from.dep?.platform ? `, ${pfLabel(l.line)} ${l.from.dep.platform}` : '');
+  const lines = [`*${j.from.stop?.name || ''} – ${j.to.stop?.name || ''}*`];
+  if (rides.length <= 1) {
+    const l = rides[0];
+    lines.push(`${day}, ${fmtTime(dep?.planned)} – ${fmtTime(arr?.planned)} Uhr${l ? ` mit ${l.line.name}${pf(l)}` : ''}`);
+  } else {
+    lines.push(`${day}, ${fmtTime(dep?.planned)} – ${fmtTime(arr?.planned)} Uhr (${durWords(j.duration)}, ${j.changes}× umsteigen)`);
+    rides.forEach((l) => lines.push(`${fmtTime(l.from.dep?.planned)} ${l.line.name} ab ${l.from.stop?.name || ''}${pf(l)}`));
+  }
+  const late = Math.max(dep?.delay || 0, arr?.delay || 0);
+  if (j.cancelled) lines.push('Achtung: Ausfall auf der Strecke');
+  else if (late > 0) lines.push(`Derzeit ${late} min verspätet`);
   return lines.join('\n');
 }
 
@@ -766,7 +758,7 @@ function openShareSheet(j, route) {
 }
 
 async function shareLink(j, route) {
-  const text = `${journeyText(j)}\n\n👉 Live verfolgen: ${journeyLink(j, route)}`;
+  const text = `${journeyText(j)}\n\n${journeyLink(j, route)}`;
   if (isTouchDevice() && navigator.share) {
     try { await navigator.share({ text }); closeShareSheet(); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -1346,28 +1338,33 @@ function renderRide() {
       ${messagesHtml(det.messages, 2) ? `<div class="fis-msgs">${messagesHtml(det.messages, 2)}</div>` : ''}`;
     setClock(fis);
 
-    // Umstieg zur nächsten Teilstrecke
-    const nx = data[k + 1];
-    const box = $('#fis-change');
-    if (nx?.seg.length) {
+    // Alle noch kommenden Umstiege (je Teilstrecke nach der aktuellen eine Karte)
+    const cards = [];
+    for (let n = k + 1; n < ride.legs.length; n++) {
+      const prev = data[n - 1];
+      const nx = data[n];
+      if (!nx?.seg.length || !prev?.seg.length) continue;
+      const prevExit = prev.seg[prev.seg.length - 1];
+      const arrT = evTime(prevExit.arr) || evTime(prevExit.dep);
       const board = nx.seg[0];
       const dep = board.dep;
-      const margin = dep && exitArr ? Math.round((evTime(dep) - exitArr) / 60000) : null;
+      const margin = dep && arrT ? Math.round((evTime(dep) - arrT) / 60000) : null;
       const cls = dep?.cancelled || (margin != null && margin < 2) ? 'bad' : margin != null && margin < 5 ? 'warn' : 'ok';
-      box.innerHTML = `
+      cards.push(`
         <div class="card change ${cls}">
-          <div class="change-lbl">Umstieg in ${esc(board.stop?.name || '')}</div>
+          <div class="change-lbl">${ride.legs.length > 2 ? `${n}. ` : ''}Umstieg in ${esc(board.stop?.name || '')}</div>
           <div class="change-main">${lineBadge(nx.det.line)}<span class="change-dir">→ ${esc(nx.det.direction)}</span></div>
           <div class="change-sub">ab ${fmtTime(dep?.planned)} ${delayChip(dep)} ${platformHtml(dep, pfLabel(nx.det.line))}
             ${margin != null ? `<span class="chip ${cls}">${dep?.cancelled ? 'Anschluss fällt aus' : margin < 0 ? 'Anschluss gefährdet' : `${margin} min Umstiegszeit`}</span>` : ''}</div>
-        </div>`;
-    } else box.innerHTML = '';
+        </div>`);
+    }
+    $('#fis-change').innerHTML = cards.join('');
   }
 
   async function load() {
     try {
       const k = currentLeg();
-      const idx = [k, k + 1].filter((n) => n < ride.legs.length);
+      const idx = ride.legs.map((_, n) => n).filter((n) => n >= k); // aktuelle und alle folgenden Teilstrecken
       const res = await Promise.all(idx.map((n) => api.journeyDetails(ride.legs[n].jid)));
       res.forEach((det, m) => { data[idx[m]] = { det, seg: rideSegment(det.stops, ride.legs[idx[m]]) }; });
       if (currentLeg() !== k) { load(); return; } // Teilstrecke wurde gewechselt → nächste laden
@@ -1821,7 +1818,7 @@ function renderInfo() {
         <li><b>Als Bild:</b> Die App zeichnet die Verbindung selbst als Bild (HTML-Canvas, ohne fremde Dienste): Zeiten, Dauer, Linien,
         Gleise, Umstiege und Verspätungen zum Zeitpunkt „Stand“. Am Handy öffnet sich das Teilen-Menü (z. B. WhatsApp), am PC landet das Bild
         in der Zwischenablage. Das Bild ist eine <b>Momentaufnahme</b>.</li>
-        <li><b>Als Link:</b> Ein fertiger Text mit allen Teilstrecken plus Link. Der Link öffnet <b>genau diese Verbindung</b>, hervorgehoben und
+        <li><b>Als Link:</b> Ein kurzer, schlichter Text (Strecke, Tag, Zeiten, Linien) plus Link. Der Link öffnet <b>genau diese Verbindung</b>, hervorgehoben und
         aufgeklappt, und aktualisiert die Verspätungen <b>live</b> – der Empfänger braucht weder Anmeldung noch installierte App.</li>
         <li><b>Kurzlink mit Vorschau-Karte:</b> Der Link sieht so aus: <code>oeffi.schutting.win/v/68oj-68pv-260m2-Bus7</code>. Darin stecken
         nur die Haltestellen-Nummern, die Abfahrtszeit (platzsparend im 36er-Zahlensystem kodiert) und die Linie – gespeichert wird nichts.
