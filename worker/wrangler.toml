@@ -9,6 +9,8 @@ compatibility_date = "2025-09-01"
 
 # workers.dev-Adresse bleibt aktiv (wird von der github.io-Version der App genutzt)
 workers_dev = true
+# Vorschau-Adressen je Version werden nicht gebraucht
+preview_urls = false
 
 # Eigene Domain
 routes = [
