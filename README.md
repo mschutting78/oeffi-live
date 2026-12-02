@@ -2,84 +2,72 @@
 
 Echtzeit-Abfahrten, -Ankünfte und Verbindungen für Bahn, Bus und Straßenbahn in Österreich
 (getestet v. a. Kärnten und Steiermark). Läuft als Web-App im Browser und lässt sich am Handy
-auf den Startbildschirm legen.
+installieren.
+
+**Adresse:** <https://oeffi.schutting.win> (zusätzlich weiterhin <https://mschutting78.github.io/oeffi-live/>)
 
 **Funktionen**
 - Abfahrts-/Ankunftstafel je Haltestelle mit Verspätung, Ausfällen, Gleis-/Steigwechsel, Störungsmeldungen
+- Antippen einer Abfahrt zeigt die nächsten Halte mit Live-Zeiten
 - Verbindungssuche A → B mit Umstiegen, Zwischenhalten, Echtzeit, früher/später blättern
-- Favoriten (Haltestellen und Strecken) mit Live-Vorschau auf der Startseite, Aktualisierung alle 30 s
+- Favoriten in den Gruppen Stationen und Verbindungen, mit Rückfahrt und alternativem Startpunkt
 - Haltestellen in der Nähe (Standort)
-- Favoriten per Link an Freunde weitergeben
-- Favoriten werden **nur lokal im Browser** gespeichert, es gibt keine Benutzerkonten und keine Datenbank
+- Favoriten per Link teilen; Konto-Synchronisierung für freigeschaltete Konten
+- Hell-/Dunkelmodus, Vollbild, automatische Updates
 
 ## Aufbau
 
 ```
-Browser (GitHub Pages, Ordner docs/)  →  Cloudflare Worker (worker/worker.js)  →  ÖBB-Fahrplanauskunft
+Browser ──► Cloudflare Worker (oeffi.schutting.win) ──► GitHub Pages (App-Dateien aus docs/)
+                     │                              └─► ÖBB-Fahrplanauskunft (HAFAS)
+                     └─ /me (Cloudflare Access) ──► Cloudflare KV (Favoriten)
 ```
 
-Der Worker ist nötig, weil die ÖBB-Schnittstelle keine direkten Browser-Anfragen erlaubt (CORS).
-Er lässt nur lesende Fahrplan-Abfragen durch.
-
-| Ordner | Inhalt |
+| Ordner / Datei | Inhalt |
 |---|---|
-| `docs/` | die Web-App (wird von GitHub Pages ausgeliefert) |
-| `worker/worker.js` | Proxy für Cloudflare Workers |
-| `dev/dev-server.ps1` | lokaler Testserver (ersetzt Worker + Pages beim Entwickeln) |
+| `docs/` | die Web-App (HTML, CSS, JavaScript) – wird von GitHub Pages ausgeliefert |
+| `worker/worker.js` | Cloudflare Worker: App-Auslieferung, Fahrplan-Proxy, Konto-Sync |
+| `worker/wrangler.toml` | Worker-Konfiguration (Domain, KV-Speicher, Variablen bleiben erhalten) |
+| `worker/package.json` | eigenes Wrangler (Cloudflare-Kommandozeilen-Tool) für dieses Projekt |
+| `dev/dev-server.ps1` | lokaler Testserver |
+
+## App ändern und veröffentlichen
+1. Dateien in `docs/` ändern. In `docs/app.js` `APP_VERSION` und in `docs/sw.js` `CACHE` gemeinsam hochzählen.
+2. `git commit` und `git push` – nach ca. 30 Sekunden ist die neue Version auf beiden Adressen online.
+   Installierte Apps holen sie sich beim nächsten Öffnen selbst.
+
+## Worker veröffentlichen
+Nur nötig, wenn `worker/worker.js` oder `worker/wrangler.toml` geändert wurde. In PowerShell:
+
+```powershell
+cd D:\Claude\oeffi-live\worker
+```
+
+```powershell
+npm run deploy
+```
+
+Weitere Befehle (im selben Ordner):
+- `npm run check` – Probelauf ohne Hochladen
+- `npm run logs` – Live-Protokolle des Workers
+- `npm run dev` – Worker lokal starten
+
+Einmalig nach dem Herunterladen des Projekts: `npm install` im Ordner `worker`.
+
+**Variablen** (im Cloudflare-Dashboard beim Worker `oeffi-live`, werden beim Deploy nicht überschrieben):
+`ALLOWED_ORIGINS`, `ACCESS_TEAM`, `ACCESS_AUD`, `SYNC_EMAILS`.
 
 ## Lokal testen
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File dev\dev-server.ps1
+powershell -ExecutionPolicy Bypass -File D:\Claude\oeffi-live\dev\dev-server.ps1
 ```
+
 Danach im Browser `http://localhost:8787` öffnen. Beenden mit Strg+C.
-
-## Veröffentlichen (einmalig, ca. 15 Minuten)
-
-### 1. Cloudflare Worker anlegen (kostenlos)
-1. Auf <https://dash.cloudflare.com/sign-up> einen kostenlosen Account anlegen.
-2. Links **Workers & Pages** → **Create** → **Create Worker**.
-3. Name: `oeffi-live` → **Deploy** (der Beispielcode wird gleich ersetzt).
-4. **Edit code** → den gesamten Inhalt durch `worker/worker.js` ersetzen → **Deploy**.
-5. Die Adresse notieren, z. B. `https://oeffi-live.DEINNAME.workers.dev`.
-   Test: Diese Adresse im Browser öffnen, sie sollte `{"ok":true,...}` anzeigen.
-
-### 2. GitHub-Repository anlegen
-1. Auf GitHub **New repository** → Name `oeffi-live` → **Public** → **Create**.
-2. Alle Dateien dieses Ordners hochladen („uploading an existing file“ oder per git):
-   ```powershell
-   git init
-   git add .
-   git commit -m "Öffi Live"
-   git branch -M main
-   git remote add origin https://github.com/DEINNAME/oeffi-live.git
-   git push -u origin main
-   ```
-3. Im Repo: **Settings** → **Pages** → Source **Deploy from a branch** → Branch `main`, Ordner `/docs` → **Save**.
-4. Nach 1–2 Minuten ist die App unter `https://DEINNAME.github.io/oeffi-live/` erreichbar.
-
-### 3. App mit dem Worker verbinden
-1. In `docs/config.js` die Zeile `WORKER_URL` auf die Worker-Adresse setzen, **mit `/api` am Ende**:
-   `const WORKER_URL = 'https://oeffi-live.DEINNAME.workers.dev/api';`
-2. Änderung committen und pushen (oder auf GitHub direkt bearbeiten).
-
-### 4. Zugriff auf deine Seite beschränken (empfohlen)
-Im Cloudflare-Dashboard → Worker `oeffi-live` → **Settings** → **Variables and Secrets** → **Add**:
-- Name: `ALLOWED_ORIGINS`
-- Wert: `https://DEINNAME.github.io`
-
-Damit können fremde Webseiten deinen Worker nicht mitbenutzen.
-
-### 5. Am Handy installieren
-Seite öffnen → Android/Chrome: Menü **⋮ → Zum Startbildschirm hinzufügen** ·
-iPhone/Safari: **Teilen → Zum Home-Bildschirm**.
 
 ## Gut zu wissen
 - **Inoffizielle Schnittstelle:** Die ÖBB-Fahrplanauskunft ist nicht offiziell für Fremd-Apps freigegeben.
-  Sie kann sich jederzeit ändern oder gesperrt werden. Dann wären die Zugangsdaten in `worker/worker.js`
-  (`HAFAS_BASE`) anzupassen, oder man steigt auf die offizielle VAO-API (mit API-Key) um.
-- **Kostenlimits:** Cloudflare Free erlaubt 100.000 Anfragen pro Tag, das reicht für dich und einige Freunde problemlos.
-  Die App aktualisiert nur, während sie sichtbar ist.
-- **Updates:** Nach Änderungen an den Dateien in `docs/` in `docs/sw.js` die Versionsnummer (`oeffi-live-v1`) erhöhen,
-  damit installierte Apps die neue Version sicher laden.
+  Sie kann sich jederzeit ändern. Dann wären die Zugangsdaten in `worker/worker.js` (`HAFAS_BASE`) anzupassen.
+- **Kostenlimits:** Cloudflare Free erlaubt 100.000 Anfragen pro Tag.
+- **Zwischenspeicher:** Der Worker holt die App-Dateien bewusst ohne Cloudflare-Cache, damit Updates sofort ankommen.
 - Alle Angaben ohne Gewähr.
