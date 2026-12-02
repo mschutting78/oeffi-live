@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -155,12 +155,23 @@ function schedulePush() {
   pushTimer = setTimeout(pushSync, 800);
 }
 // Vom Server laden: Server-Stand gilt; ist dort noch nichts, wird der lokale Stand hochgeladen
-async function pullSync() {
+// merge = true beim Anmelden auf einem Gerät: Favoriten von Konto und Gerät zusammenführen,
+// damit nichts verloren geht. Danach (merge = false) gilt der Stand im Konto.
+async function pullSync({ merge = false } = {}) {
   const r = await syncFetch('GET');
-  if (r.data?.favs) {
-    store.set('favs', r.data.favs);
+  const server = r.data?.favs;
+  if (server && !merge) {
+    store.set('favs', server);
     if (r.data.routeState) store.set('routeState', r.data.routeState);
   } else {
+    if (server) {
+      const local = getFavs();
+      const f = { stations: [...server.stations], routes: [...server.routes] };
+      local.stations.forEach((s) => { if (!f.stations.some((x) => x.lid === s.lid)) f.stations.push(s); });
+      local.routes.forEach((rt) => { if (routeIndex(f, rt.from, rt.to) < 0) f.routes.push(rt); });
+      store.set('favs', f);
+      store.set('routeState', { ...(r.data.routeState || {}), ...store.get('routeState', {}) });
+    }
     await syncFetch('PUT', syncPayload());
   }
   store.set('sync', { email: r.email, last: Date.now(), error: null });
@@ -1058,7 +1069,7 @@ async function renderSyncStart() {
   document.title = 'Anmeldung · Öffi Live';
   main.innerHTML = '<div class="empty"><span class="big-ico">☁️</span>Favoriten werden synchronisiert …</div>';
   try {
-    await pullSync();
+    await pullSync({ merge: true });
     go('/');
   } catch (e) {
     main.innerHTML = `<div class="empty"><span class="big-ico">⚠️</span>${esc(e.message)}<br><a class="link-btn" href="#/">Zurück</a></div>`;
