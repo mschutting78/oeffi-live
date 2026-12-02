@@ -3,7 +3,7 @@ import { REFRESH_SECONDS } from './config.js';
 import { PRESETS } from './presets.js';
 
 // Bei jeder Änderung erhöhen (gleiche Zahl wie in sw.js)
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1167,6 +1167,9 @@ function renderImport(params) {
 
 // ---------- Start ----------
 render();
+
+// Versionsnummer immer sichtbar (ganz unten neben "Info & Impressum")
+document.querySelector('.foot-link')?.insertAdjacentHTML('afterend', `<span class="foot-ver">Version ${APP_VERSION}</span>`);
 
 // Beim Start: angemeldet? Dann aktuellen Stand vom Konto holen und Startseite neu zeichnen.
 if (SYNC_AVAILABLE && syncInfo() && parseHash().path !== '/sync') {

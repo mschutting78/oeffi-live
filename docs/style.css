@@ -552,6 +552,7 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 
 /* ============ Info & Impressum ============ */
 .foot-link { display: inline-block; margin-top: 6px; padding: 6px 10px; color: var(--accent); font-weight: 700; font-size: 12px; }
+.foot-ver { display: inline-block; margin-left: 4px; padding: 6px 4px; color: var(--faint); font-weight: 700; font-size: 12px; }
 .info + .info { margin-top: 12px; }
 .info h2 { margin: 0 0 8px; font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 .info p { margin: 0 0 8px; color: var(--text); font-size: 14px; line-height: 1.55; }
