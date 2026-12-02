@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '25';
+const APP_VERSION = '25.1';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -241,7 +241,8 @@ const routeHref = (r) => href('/route', { from: r.from.lid, fromName: r.from.nam
 function render() {
   setRefresh(null);
   const { path, params } = parseHash();
-  const tab = path === '/board' ? 'board' : path === '/route' ? 'route' : 'home';
+  const shared = path.startsWith('/v/') ? decodeShortCode(path.slice(3)) : null; // geteilte Verbindung (Kurzlink)
+  const tab = path === '/board' ? 'board' : path === '/route' || shared ? 'route' : 'home';
   $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   window.scrollTo(0, 0);
   main.style.animation = 'none';
@@ -249,6 +250,7 @@ function render() {
   main.style.animation = '';
   if (path === '/board') renderBoard(params);
   else if (path === '/route') renderRoute(params);
+  else if (shared) renderRoute(new URLSearchParams(shared));
   else if (path === '/import') renderImport(params);
   else if (path === '/info') renderInfo();
   else if (path === '/sync') renderSyncStart();
@@ -655,7 +657,41 @@ function viennaInputValue(d) {
 }
 const isTouchDevice = () => matchMedia('(pointer: coarse)').matches;
 
+// ---------- Kurzlink: https://oeffi.schutting.win/v/<von>-<nach>-<zeit>-<linie> ----------
+// von/nach = ÖBB-Haltestellennummer (Basis 36), zeit = Minuten seit 1.1.2020 in österreichischer Ortszeit (Basis 36).
+// Der Worker baut daraus für WhatsApp & Co. eine Vorschau-Karte und leitet dann in die App weiter (#/v/…).
+const SHARE_ORIGIN = 'https://oeffi.schutting.win';
+const EPOCH_2020 = Date.UTC(2020, 0, 1) / 60000;
+const stationNo = (lid) => (String(lid || '').match(/@L=(\d+)@/) || [])[1];
+const lineCode = (name) => String(name || '').replace(/\s+/g, '');
+function shortCode(j, route) {
+  const f = stationNo(route.from.lid);
+  const t = stationNo(route.to.lid);
+  const dep = j.from.dep?.planned;
+  if (!f || !t || !dep) return null;
+  const [d, hm] = viennaInputValue(dep).split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = hm.split(':').map(Number);
+  const minutes = Date.UTC(y, mo - 1, da, h, mi) / 60000 - EPOCH_2020;
+  return `${(+f).toString(36)}-${(+t).toString(36)}-${minutes.toString(36)}-${encodeURIComponent(lineCode(firstRide(j)?.line.name))}`;
+}
+// Kurzlink zurück in Suchparameter übersetzen
+function decodeShortCode(code) {
+  const [f, t, m, line = ''] = String(code).split('-');
+  const ff = parseInt(f, 36); const tt = parseInt(t, 36); const mm = parseInt(m, 36);
+  if (!ff || !tt || Number.isNaN(mm)) return null;
+  const d = new Date((EPOCH_2020 + mm) * 60000); // UTC-Felder = österreichische Ortszeit
+  const p2 = (n) => String(n).padStart(2, '0');
+  return {
+    from: `A=1@L=${ff}@`, to: `A=1@L=${tt}@`,
+    when: `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`,
+    pick: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}|${decodeURIComponent(line)}`,
+  };
+}
+
 function journeyLink(j, route) {
+  const code = shortCode(j, route);
+  if (code) return `${SHARE_ORIGIN}/v/${code}`;
   const dep = j.from.dep?.planned;
   return location.origin + location.pathname + href('/route', {
     from: route.from.lid, fromName: route.from.name, to: route.to.lid, toName: route.to.name,
@@ -668,17 +704,28 @@ function delayText(ev) {
   if (ev.cancelled) return ' ❌ fällt aus';
   return ev.delay > 0 ? ` (+${ev.delay}′)` : '';
 }
+const durWords = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
+const LINE_EMOJI = { longdistance: '🚆', regional: '🚆', sbahn: '🚈', bus: '🚌', sev: '🚌', tram: '🚋', subway: '🚇', ship: '⛴️' };
+// Text für WhatsApp & Co. (*fett* wird dort fett dargestellt)
 function journeyText(j) {
   const dep = j.from.dep;
   const arr = j.to.arr;
   const lines = [
-    `🚆 ${j.from.stop?.name || ''} ${fmtTime(dep?.planned)} → ${j.to.stop?.name || ''} ${fmtTime(arr?.planned)}`,
-    `📅 ${dep?.planned ? dayFmt.format(dep.planned) : ''} · ⏱ ${fmtDur(j.duration)} · ${j.changes === 0 ? 'direkt' : `${j.changes}× umsteigen`}`,
+    `🚆 *${j.from.stop?.name || ''} → ${j.to.stop?.name || ''}*`,
+    `📅 ${dep?.planned ? dayFmt.format(dep.planned) : ''} · ab *${fmtTime(dep?.planned)}*${delayText(dep)} · an *${fmtTime(arr?.planned)}*${delayText(arr)}`,
+    `⏱ ${durWords(j.duration)} · ${j.changes === 0 ? 'direkt' : `${j.changes}× umsteigen`}`,
+    '',
   ];
-  j.legs.filter((l) => l.type === 'ride').forEach((l) => {
-    const pf = l.from.dep?.platform ? `, ${pfLabel(l.line)} ${l.from.dep.platform}` : '';
-    lines.push(`• ${l.line.name}${pf}: ${fmtTime(l.from.dep?.planned)}${delayText(l.from.dep)} ${l.from.stop?.name || ''}`
-      + ` → ${fmtTime(l.to.arr?.planned)}${delayText(l.to.arr)} ${l.to.stop?.name || ''}`);
+  j.legs.forEach((l) => {
+    if (l.type === 'ride') {
+      const pf = l.from.dep?.platform ? ` · ${pfLabel(l.line)} ${l.from.dep.platform}` : '';
+      lines.push(`${LINE_EMOJI[l.line.type] || '🚆'} *${l.line.name}* ${fmtTime(l.from.dep?.planned)}${delayText(l.from.dep)} ${l.from.stop?.name || ''}${pf}`);
+      lines.push(`     → ${fmtTime(l.to.arr?.planned)}${delayText(l.to.arr)} ${l.to.stop?.name || ''}`);
+    } else if (l.type === 'walk' && l.duration) {
+      lines.push(`🚶 ${l.duration} min Fußweg${l.to.stop?.name ? ` zu ${l.to.stop.name}` : ''}`);
+    } else if (l.type === 'transfer' && l.duration) {
+      lines.push(`↔️ ${l.duration} min Umstieg`);
+    }
   });
   return lines.join('\n');
 }
@@ -712,7 +759,7 @@ function openShareSheet(j, route) {
 }
 
 async function shareLink(j, route) {
-  const text = `${journeyText(j)}\n\nLive verfolgen: ${journeyLink(j, route)}`;
+  const text = `${journeyText(j)}\n\n👉 Live verfolgen: ${journeyLink(j, route)}`;
   if (isTouchDevice() && navigator.share) {
     try { await navigator.share({ text }); closeShareSheet(); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -1055,8 +1102,17 @@ function renderRoute(params) {
       earlier = res.earlier;
       // Geteilte Verbindung suchen, hervorheben und aufklappen
       if (pick && !pickedKey) {
-        const hit = list.find((j) => journeyPick(j) === pick);
+        const norm = (s) => s.replace(/\s+/g, '');
+        const hit = list.find((j) => norm(journeyPick(j)) === norm(pick));
         if (hit) { pickedKey = journeyKey(hit); opened.add(pickedKey); }
+      }
+      // Kurzlinks enthalten keine Namen – aus dem Ergebnis übernehmen
+      if (list.length && (!from.name || !to.name)) {
+        from.name = from.name || list[0].from.stop?.name || '';
+        to.name = to.name || list[0].to.stop?.name || '';
+        $('#from input').value = from.name;
+        $('#to input').value = to.name;
+        document.title = `${from.name} → ${to.name} · Öffi Live`;
       }
       draw();
       if (pickedKey && !scrolledToPick) {
@@ -1498,8 +1554,10 @@ function renderInfo() {
         in der Zwischenablage. Das Bild ist eine <b>Momentaufnahme</b>.</li>
         <li><b>Als Link:</b> Ein fertiger Text mit allen Teilstrecken plus Link. Der Link öffnet <b>genau diese Verbindung</b>, hervorgehoben und
         aufgeklappt, und aktualisiert die Verspätungen <b>live</b> – der Empfänger braucht weder Anmeldung noch installierte App.</li>
-        <li><b>Technik:</b> Der Link enthält Start, Ziel, Abfahrtszeit und Linie (z. B. „17:56 | RJX 132“). Damit sucht die App beim Öffnen
-        dieselbe Verbindung erneut bei der ÖBB-Auskunft – gespeichert wird dabei nichts.</li>
+        <li><b>Kurzlink mit Vorschau-Karte:</b> Der Link sieht so aus: <code>oeffi.schutting.win/v/68oj-68pv-260m2-Bus7</code>. Darin stecken
+        nur die Haltestellen-Nummern, die Abfahrtszeit (platzsparend im 36er-Zahlensystem kodiert) und die Linie – gespeichert wird nichts.
+        WhatsApp ruft den Link kurz ab, um eine Vorschau zu bauen: Der Worker fragt dabei die Verbindung bei der ÖBB ab und liefert Titel,
+        Beschreibung und ein großes Vorschaubild (Open-Graph-Tags). Menschen werden sofort in die App weitergeleitet.</li>
       </ul>
     </section>
 

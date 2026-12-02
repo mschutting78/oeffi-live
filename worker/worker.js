@@ -195,6 +195,99 @@ async function handleMe(request, env, url) {
   return json({ err: 'NOT_FOUND' }, 404, noStore);
 }
 
+// ---------- Kurzlink /v/<von>-<nach>-<zeit>-<linie>: Vorschau-Karte für WhatsApp & Co. ----------
+// Messenger rufen die Adresse ab und lesen Titel/Beschreibung/Bild (Open-Graph-Tags).
+// Menschen werden sofort in die App weitergeleitet (#/v/…), wo die Verbindung live angezeigt wird.
+const EPOCH_2020_MIN = Date.UTC(2020, 0, 1) / 60000;
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hhmm = (t) => (t ? `${t.slice(-6, -4)}:${t.slice(-4, -2)}` : '');
+const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+
+async function sharePreview(url) {
+  const code = url.pathname.slice(3).replace(/\/+$/, '');
+  const [f, t, m, line = ''] = code.split('-');
+  const from = parseInt(f, 36);
+  const to = parseInt(t, 36);
+  const min = parseInt(m, 36);
+  // Immer https (WhatsApp lädt Vorschaubilder nur über https); lokal beim Testen http
+  const origin = url.hostname === 'localhost' ? url.origin : `https://${url.host}`;
+  const appUrl = `${origin}/#/v/${code}`;
+  let title = 'Verbindung – Öffi Live';
+  let desc = 'Echtzeit-Verbindung ansehen und live verfolgen';
+
+  if (from && to && !Number.isNaN(min)) {
+    const d = new Date((EPOCH_2020_MIN + min) * 60000); // UTC-Felder = österreichische Ortszeit
+    const p2 = (n) => String(n).padStart(2, '0');
+    const outDate = `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}`;
+    const outTime = `${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}00`;
+    const day = `${WEEKDAYS[d.getUTCDay()]}, ${p2(d.getUTCDate())}.${p2(d.getUTCMonth() + 1)}.`;
+    try {
+      const res = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'oeffi-live-proxy' },
+        body: JSON.stringify({
+          ...HAFAS_BASE,
+          svcReqL: [{
+            meth: 'TripSearch',
+            req: {
+              depLocL: [{ type: 'S', lid: `A=1@L=${from}@` }], arrLocL: [{ type: 'S', lid: `A=1@L=${to}@` }],
+              outDate, outTime, outFrwd: true, numF: 4, getPasslist: false, getPolyline: false,
+            },
+          }],
+        }),
+      });
+      const r = (await res.json())?.svcResL?.[0]?.res;
+      const c = r?.common || {};
+      const want = decodeURIComponent(line);
+      const lineOf = (con) => {
+        const sec = (con.secL || []).find((s) => s.type === 'JNY');
+        const p = c.prodL?.[sec?.jny?.prodX];
+        return (p?.nameS || p?.name || '').trim();
+      };
+      const cons = r?.outConL || [];
+      const con = cons.find((x) => hhmm(x.dep?.dTimeS) === `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` && lineOf(x).replace(/\s+/g, '') === want)
+        || cons[0];
+      if (con) {
+        const fromName = c.locL?.[con.dep?.locX]?.name || '';
+        const toName = c.locL?.[con.arr?.locX]?.name || '';
+        const durS = con.durS || con.dur || '';
+        const dm = durS ? parseInt(durS.slice(-6, -4), 10) * 60 + parseInt(durS.slice(-4, -2), 10) : null;
+        const dur = dm == null ? '' : dm < 60 ? `${dm} min` : `${Math.floor(dm / 60)} h ${p2(dm % 60)} min`;
+        const lines = (con.secL || []).filter((s) => s.type === 'JNY')
+          .map((s) => (c.prodL?.[s.jny?.prodX]?.nameS || '').trim()).filter(Boolean).join(' › ');
+        title = `🚆 ${fromName} ${hhmm(con.dep?.dTimeS)} → ${toName} ${hhmm(con.arr?.aTimeS)}`;
+        desc = `${day} · ${dur} · ${con.chg ? `${con.chg}× umsteigen` : 'direkt'}${lines ? ` · ${lines}` : ''} – live verfolgen`;
+      }
+    } catch { /* Vorschau ohne Details */ }
+  }
+
+  const image = `${origin}/og-image.png`;
+  const html = `<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHtml(title)}</title>
+<meta name="description" content="${escHtml(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Öffi Live">
+<meta property="og:title" content="${escHtml(title)}">
+<meta property="og:description" content="${escHtml(desc)}">
+<meta property="og:url" content="${escHtml(`${origin}${url.pathname}`)}">
+<meta property="og:image" content="${escHtml(image)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Öffi Live – Echtzeit für Bahn, Bus und Straßenbahn">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0; url=${escHtml(appUrl)}">
+<script>location.replace(${JSON.stringify(appUrl)});</script>
+</head><body style="font-family:system-ui;padding:24px">
+<p>Weiter zu <a href="${escHtml(appUrl)}">Öffi Live</a> …</p>
+</body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -209,6 +302,11 @@ export default {
     // workers.dev-Adresse: nur Statusmeldung (wie bisher)
     if (onWorkersDev && url.pathname === '/' && request.method === 'GET') {
       return json({ ok: true, service: 'oeffi-live-proxy' }, 200, cors.headers);
+    }
+
+    // Geteilte Verbindung (Kurzlink) – Vorschau-Karte + Weiterleitung in die App
+    if (!onWorkersDev && url.pathname.startsWith('/v/') && request.method === 'GET') {
+      return sharePreview(url);
     }
 
     // Konto-Synchronisierung – nur auf der eigenen Domain (dort steht Cloudflare Access davor)

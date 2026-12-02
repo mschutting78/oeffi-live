@@ -10,7 +10,8 @@ installieren.
 - Abfahrts-/Ankunftstafel je Haltestelle mit Verspätung, Ausfällen, Gleis-/Steigwechsel, Störungsmeldungen
 - Antippen einer Abfahrt zeigt die nächsten Halte mit Live-Zeiten
 - Verbindungssuche A → B mit Umstiegen, Zwischenhalten, Echtzeit, früher/später blättern
-- Verbindung teilen: als Bild (Canvas, z. B. für WhatsApp) oder als Link, der genau diese Verbindung live öffnet
+- Verbindung teilen: als Bild (Canvas, z. B. für WhatsApp) oder als Kurzlink `/v/…` mit Vorschau-Karte,
+  der genau diese Verbindung live öffnet (Vorschau erzeugt der Worker, Bild: `docs/og-image.png`)
 - Favoriten in den Gruppen Stationen und Verbindungen, mit Rückfahrt und alternativem Startpunkt
 - Haltestellen in der Nähe (Standort)
 - Favoriten per Link teilen; Konto-Synchronisierung für freigeschaltete Konten
