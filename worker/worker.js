@@ -72,11 +72,14 @@ async function serveApp(request, url, env) {
     method: request.method,
     headers: { Accept: request.headers.get('Accept') || '*/*' },
     redirect: 'follow',
+    cache: 'no-store', // nicht im Cloudflare-Zwischenspeicher ablegen – Updates sollen sofort ankommen
   });
   const headers = new Headers(upstream.headers);
   // GitHub-spezifische Header, die hier nicht passen, entfernen
-  ['set-cookie', 'x-github-request-id', 'via', 'x-served-by', 'x-cache', 'x-cache-hits', 'x-timer', 'x-fastly-request-id']
-    .forEach((h) => headers.delete(h));
+  ['set-cookie', 'x-github-request-id', 'via', 'x-served-by', 'x-cache', 'x-cache-hits', 'x-timer', 'x-fastly-request-id',
+    'expires', 'age'].forEach((h) => headers.delete(h));
+  // Browser soll jedes Mal nachfragen (offline übernimmt der Service Worker)
+  headers.set('Cache-Control', 'no-cache');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   return new Response(upstream.body, { status: upstream.status, headers });
