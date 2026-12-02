@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '26';
+const APP_VERSION = '26.1';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1185,6 +1185,7 @@ function startRide(legs) {
   store.set('ride', { legs, until: Date.now() + 6 * 3600000 });
   go('/ride');
 }
+const FIS_SHOW = 4; // so viele Zwischenhalte zeigt die Zug-Anzeige zugeklappt
 const evTime = (ev) => (ev ? +(ev.realtime || ev.planned) || null : null); // als Millisekunden-Zahl
 // Teilstück der Fahrt zwischen Ein- und Ausstieg
 function rideSegment(stops, leg) {
@@ -1265,6 +1266,12 @@ function renderRide() {
   const status = $('#status');
   const data = []; // je Teilstrecke: { det, seg }
   let alerted = '';
+  let showAll = false; // alle weiteren Halte aufgeklappt?
+  fis.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-more]')) return;
+    showAll = !showAll;
+    draw();
+  });
 
   $('#ride-end').addEventListener('click', () => { store.set('ride', null); stopRide(); go('/'); });
   const wakeBtn = $('#wake');
@@ -1309,7 +1316,7 @@ function renderRide() {
     }
 
     const upcoming = phase === 'arrived' ? [] : seg.slice(i + 1, -1).filter((s) => s !== exit);
-    const shown = upcoming.slice(0, 4);
+    const shown = showAll ? upcoming : upcoming.slice(0, FIS_SHOW);
     const row = (s, cls, inner, t) => `
       <div class="fis-row ${cls}">
         <div class="fis-t">${t}</div>
@@ -1332,6 +1339,9 @@ function renderRide() {
       <div class="fis-list ${upcoming.length > shown.length ? 'more' : ''}">
         ${shown.map((s) => row(s, (s.arr || s.dep)?.cancelled ? 'is-cncl' : '', `<div class="fis-name">${esc(s.stop?.name || '')}</div>`, fisTime(s.arr || s.dep, 'an'))).join('')}
       </div>
+      ${upcoming.length > FIS_SHOW ? row(null, 'fis-toggle', `<button class="fis-more" data-more>${showAll
+        ? '▴ Weniger Halte anzeigen'
+        : `▾ ${upcoming.length - shown.length} weitere Halt${upcoming.length - shown.length > 1 ? 'e' : ''} anzeigen`}</button>`, '') : ''}
       ${isExit ? '' : row(exit, 'fis-final', `<div class="fis-name">${esc(exit.stop?.name || '')}</div>`, fisTime(exit.arr || exit.dep, 'an'))}
       ${messagesHtml(det.messages, 2) ? `<div class="fis-msgs">${messagesHtml(det.messages, 2)}</div>` : ''}`;
     setClock(fis);

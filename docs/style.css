@@ -721,3 +721,6 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
   .fis-big { font-size: 24px; }
   .fis-rt.big { font-size: 20px; }
 }
+.fis-toggle { min-height: 34px; }
+.fis-toggle .fis-r i { display: none; }
+.fis-more { border: 0; background: none; color: var(--f-gr); font: inherit; font-size: 15px; font-weight: 700; padding: 6px 0; cursor: pointer; }
