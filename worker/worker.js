@@ -261,6 +261,59 @@ async function sharePreview(url) {
     } catch { /* Vorschau ohne Details */ }
   }
 
+  return previewPage(url, origin, appUrl, title, desc);
+}
+
+// ---------- Geteilte Fahrt /f/<einstieg>-<ausstieg>-<zeit>-<linie>.<…>: Vorschau „Bin unterwegs“ ----------
+async function hafas(meth, req) {
+  const res = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'oeffi-live-proxy' },
+    body: JSON.stringify({ ...HAFAS_BASE, svcReqL: [{ meth, req }] }),
+  });
+  return (await res.json())?.svcResL?.[0]?.res;
+}
+
+async function ridePreview(url) {
+  const code = url.pathname.slice(3).replace(/\/+$/, '');
+  const origin = url.hostname === 'localhost' ? url.origin : `https://${url.host}`;
+  const appUrl = `${origin}/#/f/${code}`;
+  let title = '🚆 Bin unterwegs';
+  let desc = 'Fahrt live mitverfolgen – nächster Halt, Verspätung, Ankunft';
+  try {
+    const parts = code.split('.');
+    const [f, t, m, line = ''] = parts[parts.length - 1].split('-'); // letzte Teilstrecke → Ziel und Ankunft
+    const inId = parseInt(f, 36);
+    const outId = String(parseInt(t, 36));
+    const min = parseInt(m, 36);
+    const d = new Date((EPOCH_2020_MIN + min - 1) * 60000); // UTC-Felder = österreichische Ortszeit
+    const p2 = (n) => String(n).padStart(2, '0');
+    const want = decodeURIComponent(line);
+    const board = await hafas('StationBoard', {
+      type: 'DEP', date: `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}`,
+      time: `${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}00`, stbLoc: { type: 'S', lid: `A=1@L=${inId}@` }, dur: 30, maxJny: 40,
+    });
+    const bc = board?.common || {};
+    const nameOf = (c, prodX) => (c.prodL?.[prodX]?.nameS || c.prodL?.[prodX]?.name || '').trim();
+    const jny = (board?.jnyL || []).find((j) => nameOf(bc, j.stbStop?.dProdX ?? j.prodX).replace(/\s+/g, '') === want);
+    if (jny?.jid) {
+      const det = await hafas('JourneyDetails', { jid: jny.jid, getPolyline: false });
+      const c = det?.common || {};
+      const stops = det?.journey?.stopL || [];
+      const startPos = stops.findIndex((s) => c.locL?.[s.locX]?.extId === String(inId));
+      const exit = stops.find((s, i) => i > startPos && c.locL?.[s.locX]?.extId === outId) || stops[stops.length - 1];
+      const exitName = c.locL?.[exit?.locX]?.name || '';
+      const arr = hhmm(exit?.aTimeR || exit?.aTimeS);
+      const late = exit?.aTimeR && exit?.aTimeS && exit.aTimeR !== exit.aTimeS;
+      const lineName = nameOf(c, det?.journey?.prodX) || nameOf(bc, jny.stbStop?.dProdX ?? jny.prodX);
+      title = `🚆 Bin unterwegs nach ${exitName}`;
+      desc = `${parts.length > 1 ? `${parts.length - 1}× umsteigen` : lineName}${arr ? ` · Ankunft ${arr}${late ? ' (laut Echtzeit)' : ''}` : ''} – live mitverfolgen`;
+    }
+  } catch { /* Vorschau ohne Details */ }
+  return previewPage(url, origin, appUrl, title, desc);
+}
+
+function previewPage(url, origin, appUrl, title, desc) {
   const image = `${origin}/og-image.png`;
   const html = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
@@ -307,6 +360,10 @@ export default {
     // Geteilte Verbindung (Kurzlink) – Vorschau-Karte + Weiterleitung in die App
     if (!onWorkersDev && url.pathname.startsWith('/v/') && request.method === 'GET') {
       return sharePreview(url);
+    }
+    // Geteilte Fahrt („Bin unterwegs“) – Vorschau-Karte + Weiterleitung in die Zug-Anzeige
+    if (!onWorkersDev && url.pathname.startsWith('/f/') && request.method === 'GET') {
+      return ridePreview(url);
     }
 
     // Konto-Synchronisierung – nur auf der eigenen Domain (dort steht Cloudflare Access davor)

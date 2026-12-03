@@ -724,3 +724,5 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .fis-toggle { min-height: 34px; }
 .fis-toggle .fis-r i { display: none; }
 .fis-more { border: 0; background: none; color: var(--f-gr); font: inherit; font-size: 15px; font-weight: 700; padding: 6px 0; cursor: pointer; }
+.ride-share { margin-top: 12px; min-height: 44px; }
+.ride-share svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

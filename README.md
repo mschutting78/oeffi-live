@@ -13,7 +13,8 @@ installieren.
 - Verbindung teilen: als Bild (Canvas, z. B. für WhatsApp) oder als Kurzlink `/v/…` mit Vorschau-Karte,
   der genau diese Verbindung live öffnet (Vorschau erzeugt der Worker, Bild: `docs/og-image.png`)
 - „Ich fahre mit“: Anzeige wie im Railjet (Uhr, nächster Halt, Live-Ankunft, Umstieg mit Umstiegszeit,
-  Vibration vor dem Ausstieg) – aus dem ÖBB-Fahrtverlauf, ohne Zug-WLAN
+  Vibration vor dem Ausstieg) – aus dem ÖBB-Fahrtverlauf, ohne Zug-WLAN; als Link `/f/…` teilbar
+  („Bin unterwegs“, Vorschau-Karte vom Worker)
 - Favoriten in den Gruppen Stationen und Verbindungen, mit Rückfahrt und alternativem Startpunkt
 - Haltestellen in der Nähe (Standort)
 - Favoriten per Link teilen; Konto-Synchronisierung für freigeschaltete Konten

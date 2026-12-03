@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '26.2';
+const APP_VERSION = '27';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -256,6 +256,7 @@ function render() {
   else if (path === '/info') renderInfo();
   else if (path === '/sync') renderSyncStart();
   else if (path === '/ride') renderRide();
+  else if (path.startsWith('/f/')) renderRideLink(path.slice(3));
   else renderHome();
 }
 window.addEventListener('hashchange', render);
@@ -671,16 +672,19 @@ const SHARE_ORIGIN = 'https://oeffi.schutting.win';
 const EPOCH_2020 = Date.UTC(2020, 0, 1) / 60000;
 const stationNo = (lid) => (String(lid || '').match(/@L=(\d+)@/) || [])[1];
 const lineCode = (name) => String(name || '').replace(/\s+/g, '');
+// Minuten seit 1.1.2020, gezählt in österreichischer Ortszeit (Wanduhr)
+function viennaMinutes(date) {
+  const [d, hm] = viennaInputValue(date).split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = hm.split(':').map(Number);
+  return Date.UTC(y, mo - 1, da, h, mi) / 60000 - EPOCH_2020;
+}
 function shortCode(j, route) {
   const f = stationNo(route.from.lid);
   const t = stationNo(route.to.lid);
   const dep = j.from.dep?.planned;
   if (!f || !t || !dep) return null;
-  const [d, hm] = viennaInputValue(dep).split('T');
-  const [y, mo, da] = d.split('-').map(Number);
-  const [h, mi] = hm.split(':').map(Number);
-  const minutes = Date.UTC(y, mo - 1, da, h, mi) / 60000 - EPOCH_2020;
-  return `${(+f).toString(36)}-${(+t).toString(36)}-${minutes.toString(36)}-${encodeURIComponent(lineCode(firstRide(j)?.line.name))}`;
+  return `${(+f).toString(36)}-${(+t).toString(36)}-${viennaMinutes(dep).toString(36)}-${encodeURIComponent(lineCode(firstRide(j)?.line.name))}`;
 }
 // Kurzlink zurück in Suchparameter übersetzen
 function decodeShortCode(code) {
@@ -758,17 +762,21 @@ function openShareSheet(j, route) {
 }
 
 async function shareLink(j, route) {
-  const text = `${journeyText(j)}\n\n${journeyLink(j, route)}`;
+  if (await shareText(`${journeyText(j)}\n\n${journeyLink(j, route)}`, 'Text mit Link kopiert – z. B. in WhatsApp einfügen')) closeShareSheet();
+}
+
+// Am Handy: Teilen-Menü (z. B. WhatsApp); am PC: in die Zwischenablage. false = abgebrochen
+async function shareText(text, copiedMsg) {
   if (isTouchDevice() && navigator.share) {
-    try { await navigator.share({ text }); closeShareSheet(); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ text }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
   try {
     await navigator.clipboard.writeText(text);
-    toast('Text mit Link kopiert – z. B. in WhatsApp einfügen');
+    toast(copiedMsg);
   } catch {
     window.prompt('Zum Kopieren:', text);
   }
-  closeShareSheet();
+  return true;
 }
 
 async function shareImage(j, route) {
@@ -1172,10 +1180,71 @@ const activeRide = () => {
   const r = store.get('ride', null);
   return r && r.legs?.length && Date.now() < r.until ? r : null;
 };
-function startRide(legs) {
+function startRide(legs, { shared = false, replace = false } = {}) {
   if (!legs.length) return;
-  store.set('ride', { legs, until: Date.now() + 6 * 3600000 });
-  go('/ride');
+  store.set('ride', { legs, until: Date.now() + 6 * 3600000, ...(shared ? { shared: true } : {}) });
+  if (replace) { history.replaceState(null, '', '#/ride'); render(); } else go('/ride');
+}
+
+// ---------- Fahrt teilen: Kurzlink /f/<teil>.<teil> – je Teilstrecke Einstieg-Ausstieg-Abfahrtszeit-Linie ----------
+// Gespeichert wird nichts: Der Empfänger sucht die Fahrten anhand der Abfahrtstafel am Einstiegshalt wieder heraus.
+function rideCode(ride, data, k) {
+  const parts = [];
+  for (let n = k; n < ride.legs.length; n++) {
+    const d = data[n];
+    if (!d?.seg.length) return null;
+    const a = d.seg[0];
+    const b = d.seg[d.seg.length - 1];
+    const dep = a.dep?.planned;
+    if (!a.stop?.id || !b.stop?.id || !dep) return null;
+    parts.push(`${(+a.stop.id).toString(36)}-${(+b.stop.id).toString(36)}-${viennaMinutes(dep).toString(36)}-${encodeURIComponent(lineCode(d.det.line.name))}`);
+  }
+  return parts.join('.');
+}
+
+async function shareRide(ride, data, k) {
+  const code = rideCode(ride, data, k);
+  if (!code) { toast('Fahrt noch nicht geladen – bitte kurz warten.'); return; }
+  const last = data[ride.legs.length - 1];
+  const exit = last.seg[last.seg.length - 1];
+  const arrT = evTime(exit.arr) || evTime(exit.dep);
+  const cur = data[k];
+  const lines = [
+    '*Bin unterwegs*',
+    `${cur.det.line.name} → ${exit.stop?.name || ''}${arrT ? `, an ${fmtTime(arrT)} Uhr` : ''}`,
+    'Hier live mitverfolgen:',
+    '',
+    `${SHARE_ORIGIN}/f/${code}`,
+  ];
+  await shareText(lines.join('\n'), 'Text mit Link kopiert – z. B. in WhatsApp einfügen');
+}
+
+// Geteilten Fahrt-Link öffnen: Fahrten an den Einstiegshalten suchen und Zug-Anzeige starten
+async function renderRideLink(code) {
+  document.title = 'Geteilte Fahrt · Öffi Live';
+  main.innerHTML = `<div class="fis"><div class="fis-msg">🚆 Geteilte Fahrt wird gesucht …</div></div>`;
+  try {
+    const legs = [];
+    for (const part of code.split('.')) {
+      const [i, o, m, line = ''] = part.split('-');
+      const inId = parseInt(i, 36); const outId = parseInt(o, 36); const mm = parseInt(m, 36);
+      if (!inId || !outId || Number.isNaN(mm)) throw new Error('Der Link ist unvollständig.');
+      const wall = new Date((EPOCH_2020 + mm) * 60000); // UTC-Felder = österreichische Ortszeit
+      const p2 = (n) => String(n).padStart(2, '0');
+      const hm = `${p2(wall.getUTCHours())}:${p2(wall.getUTCMinutes())}`;
+      const when = new Date(`${wall.getUTCFullYear()}-${p2(wall.getUTCMonth() + 1)}-${p2(wall.getUTCDate())}T${hm}`);
+      const deps = await api.departures(`A=1@L=${inId}@`, { when: new Date(when - 60000), duration: 30, max: 40 });
+      const want = decodeURIComponent(line);
+      const hit = deps.find((d) => lineCode(d.line.name) === want && fmtTime(d.planned) === hm)
+        || deps.find((d) => lineCode(d.line.name) === want);
+      if (!hit?.id) throw new Error(`Die Fahrt ${want} um ${hm} wurde nicht gefunden.`);
+      legs.push({ jid: hit.id, inIdx: hit.stopIdx, outId: String(outId) });
+    }
+    startRide(legs, { shared: true, replace: true });
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><span class="big-ico">🤷</span>${esc(e.message)}<br>
+      <a class="link-btn" href="#/">Zur Startseite</a></div>`;
+  }
 }
 const FIS_SHOW = 4; // so viele Zwischenhalte zeigt die Zug-Anzeige zugeklappt
 const evTime = (ev) => (ev ? +(ev.realtime || ev.planned) || null : null); // als Millisekunden-Zahl
@@ -1247,16 +1316,18 @@ function renderRide() {
   main.innerHTML = `
     <div id="fis" class="fis">${skelRows(3)}</div>
     <div id="fis-change"></div>
+    <button class="btn block ride-share" id="ride-share">${ICON.share} Fahrt teilen</button>
     <div class="ride-tools">
       <button class="btn ghost" id="wake" aria-pressed="false">💡 Bildschirm anlassen</button>
       <button class="btn ghost" id="ride-end">Fahrt beenden</button>
     </div>
     <div class="status" id="status"></div>
-    <p class="hint ride-hint">Zeiten aus der ÖBB-Fahrplanauskunft mit Echtzeit – die Anzeige rechnet live mit und lädt alle 30 Sekunden neu.</p>`;
+    <p class="hint ride-hint">${ride.shared ? 'Geteilte Fahrt: Angezeigt wird der Fahrplan dieser Fahrt mit Echtzeit, nicht der Standort einer Person. ' : ''}Zeiten aus der ÖBB-Fahrplanauskunft mit Echtzeit – die Anzeige rechnet live mit und lädt alle 30 Sekunden neu.</p>`;
 
   const fis = $('#fis');
   const status = $('#status');
   const data = []; // je Teilstrecke: { det, seg }
+  $('#ride-share').addEventListener('click', () => shareRide(ride, data, currentLeg()));
   let alerted = '';
   let showAll = false; // alle weiteren Halte aufgeklappt?
   fis.addEventListener('click', (e) => {
@@ -1808,6 +1879,9 @@ function renderInfo() {
         an einem Halt oder unterwegs zum nächsten. Neu geladen wird alle 30 Sekunden, gerechnet jede Sekunde. Eine Geschwindigkeit gibt es
         daher nicht.</li>
         <li><b>Kurz vor dem Ausstieg</b> vibriert das Handy (wenn die App offen ist). Optional bleibt der Bildschirm an (Wake-Lock-Schnittstelle).</li>
+        <li><b>Fahrt teilen:</b> Der Link (<code>/f/…</code>) enthält je Teilstrecke nur Einstieg, Ausstieg, Abfahrtszeit und Linie.
+        Beim Öffnen sucht die App die Fahrten über die Abfahrtstafel am Einstiegshalt wieder heraus – gespeichert wird nichts, und es
+        wird kein Standort übertragen. Die WhatsApp-Vorschau („Bin unterwegs nach …“) baut der Worker.</li>
       </ul>
     </section>
 
