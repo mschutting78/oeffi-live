@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '27';
+const APP_VERSION = '27.1';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1330,9 +1330,11 @@ function renderRide() {
   $('#ride-share').addEventListener('click', () => shareRide(ride, data, currentLeg()));
   let alerted = '';
   let showAll = false; // alle weiteren Halte aufgeklappt?
+  let showPast = false; // vergangene Halte aufgeklappt?
   fis.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-more]')) return;
-    showAll = !showAll;
+    if (e.target.closest('[data-more]')) showAll = !showAll;
+    else if (e.target.closest('[data-past]')) showPast = !showPast;
+    else return;
     draw();
   });
 
@@ -1380,6 +1382,7 @@ function renderRide() {
 
     const upcoming = phase === 'arrived' ? [] : seg.slice(i + 1, -1).filter((s) => s !== exit);
     const shown = showAll ? upcoming : upcoming.slice(0, FIS_SHOW);
+    const past = phase === 'wait' ? [] : seg.slice(0, i); // schon passierte Halte dieser Teilstrecke
     const row = (s, cls, inner, t) => `
       <div class="fis-row ${cls}">
         <div class="fis-t">${t}</div>
@@ -1394,6 +1397,11 @@ function renderRide() {
         ${ride.legs.length > 1 ? `<span class="fis-leg">${k + 1}/${ride.legs.length}</span>` : ''}
       </div>
       ${row(null, 'fis-head', `<div class="fis-remain">${phase === 'arrived' ? '' : `bis ${esc(exit.stop?.name || '')}<br><b>${inText(exitArr)}</b>`}</div>`, clockSvg())}
+      ${past.length ? row(null, 'fis-toggle fis-past-tg', `<button class="fis-more" data-past>${showPast
+        ? '▾ Vergangene Halte ausblenden'
+        : `▴ ${past.length} vergangene${past.length > 1 ? '' : 'r'} Halt${past.length > 1 ? 'e' : ''} anzeigen`}</button>`, '') : ''}
+      ${showPast && past.length ? `<div class="fis-list fis-past">${past.map((s, n) => row(s, (s.dep || s.arr)?.cancelled ? 'is-cncl' : '',
+        `<div class="fis-name">${esc(s.stop?.name || '')}</div>`, fisTime(n === 0 ? s.dep || s.arr : s.arr || s.dep, n === 0 ? 'ab' : 'an'))).join('')}</div>` : ''}
       ${row(cur, `is-next ${isExit ? 'is-exit' : ''} ${phase}`, `
           <div class="fis-lbl">${label}</div>
           <div class="fis-big">${esc(cur.stop?.name || '')}</div>
