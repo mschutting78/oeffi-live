@@ -727,5 +727,15 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .fis-past .fis-row { opacity: .5; }
 .fis-past .fis-r i { background: #5a5a62; border-color: #5a5a62; }
 .fis-past-tg .fis-more { color: var(--f-mut); }
+/* Weiterfahrt nach dem Ausstieg: gestrichelte graue Schiene, gedimmte Halte */
+.fis-exit-tag { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: var(--f-or); color: #1a1a1a; font-size: 12px; font-weight: 800; }
+.fis-final.cont .fis-r::after,
+.fis-after-tg .fis-r::before,
+.fis-after .fis-r::before { content: ""; position: absolute; left: 11px; width: 4px; background: repeating-linear-gradient(#6a6a72 0 6px, transparent 6px 11px); }
+.fis-final.cont .fis-r::after { top: 50%; bottom: 0; }
+.fis-after-tg .fis-r::before, .fis-after .fis-r::before { top: 0; bottom: 0; }
+.fis-after .fis-row { opacity: .5; }
+.fis-after .fis-r i { background: #5a5a62; border-color: #5a5a62; }
+.fis-after-tg .fis-more { color: var(--f-mut); }
 .ride-share { margin-top: 12px; min-height: 44px; }
 .ride-share svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

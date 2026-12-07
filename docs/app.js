@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '27.1';
+const APP_VERSION = '27.2';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1331,9 +1331,11 @@ function renderRide() {
   let alerted = '';
   let showAll = false; // alle weiteren Halte aufgeklappt?
   let showPast = false; // vergangene Halte aufgeklappt?
+  let showAfter = false; // Weiterfahrt nach dem Ausstieg aufgeklappt?
   fis.addEventListener('click', (e) => {
     if (e.target.closest('[data-more]')) showAll = !showAll;
     else if (e.target.closest('[data-past]')) showPast = !showPast;
+    else if (e.target.closest('[data-after]')) showAfter = !showAfter;
     else return;
     draw();
   });
@@ -1383,6 +1385,8 @@ function renderRide() {
     const upcoming = phase === 'arrived' ? [] : seg.slice(i + 1, -1).filter((s) => s !== exit);
     const shown = showAll ? upcoming : upcoming.slice(0, FIS_SHOW);
     const past = phase === 'wait' ? [] : seg.slice(0, i); // schon passierte Halte dieser Teilstrecke
+    const after = det.stops.slice(det.stops.indexOf(exit) + 1); // Halte, an denen der Zug nach dem Ausstieg noch hält
+    const afterLast = after[after.length - 1];
     const row = (s, cls, inner, t) => `
       <div class="fis-row ${cls}">
         <div class="fis-t">${t}</div>
@@ -1413,7 +1417,13 @@ function renderRide() {
       ${upcoming.length > FIS_SHOW ? row(null, 'fis-toggle', `<button class="fis-more" data-more>${showAll
         ? '▴ Weniger Halte anzeigen'
         : `▾ ${upcoming.length - shown.length} weitere Halt${upcoming.length - shown.length > 1 ? 'e' : ''} anzeigen`}</button>`, '') : ''}
-      ${isExit ? '' : row(exit, 'fis-final', `<div class="fis-name">${esc(exit.stop?.name || '')}</div>`, fisTime(exit.arr || exit.dep, 'an'))}
+      ${isExit ? '' : row(exit, `fis-final ${after.length ? 'cont' : ''}`, `<div class="fis-name">${esc(exit.stop?.name || '')}</div>
+          <div class="fis-exit-tag">⇥ Dein Ausstieg</div>`, fisTime(exit.arr || exit.dep, 'an'))}
+      ${after.length ? row(null, 'fis-toggle fis-after-tg', `<button class="fis-more" data-after>${showAfter
+        ? '▴ Weiterfahrt ausblenden'
+        : `▾ Zug fährt weiter: ${after.length} Halt${after.length > 1 ? 'e' : ''} bis ${esc(afterLast.stop?.name || '')}`}</button>`, '') : ''}
+      ${showAfter && after.length ? `<div class="fis-list fis-after">${after.map((s) => row(s, (s.arr || s.dep)?.cancelled ? 'is-cncl' : '',
+        `<div class="fis-name">${esc(s.stop?.name || '')}</div>`, fisTime(s.arr || s.dep, 'an'))).join('')}</div>` : ''}
       ${messagesHtml(det.messages, 2) ? `<div class="fis-msgs">${messagesHtml(det.messages, 2)}</div>` : ''}`;
     setClock(fis);
 
