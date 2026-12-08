@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -256,6 +256,7 @@ function render() {
   else if (path === '/info') renderInfo();
   else if (path === '/sync') renderSyncStart();
   else if (path === '/ride') renderRide();
+  else if (path === '/find') renderFind();
   else if (path.startsWith('/f/')) renderRideLink(path.slice(3));
   else renderHome();
 }
@@ -1333,6 +1334,88 @@ async function shareRide(ride, data, k) {
   await shareText(lines.join('\n'), 'Text mit Link kopiert – z. B. in WhatsApp einfügen');
 }
 
+// ---------- „In welchem Zug sitze ich?“ – Standort mit den berechneten Zugpositionen der ÖBB vergleichen ----------
+const RAIL_TYPES = ['longdistance', 'regional', 'sbahn'];
+function freshPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('Standort wird von diesem Browser nicht unterstützt.')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, speed: p.coords.speed }),
+      () => reject(new Error('Standort nicht verfügbar oder nicht freigegeben.')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }, // im fahrenden Zug muss der Standort frisch sein
+    );
+  });
+}
+const kmText = (m) => (m < 950 ? `ca. ${Math.max(50, Math.round(m / 50) * 50)} m` : `ca. ${(m / 1000).toFixed(1).replace('.', ',')} km`);
+
+function renderFind() {
+  document.title = 'In welchem Zug sitze ich? · Öffi Live';
+  main.innerHTML = `
+    <section class="hero"><h1>In welchem Zug sitze ich?</h1>
+      <div class="hero-sub">Die App vergleicht deinen Standort mit den Live-Positionen der Züge.</div></section>
+    <div id="find-out"><div class="empty"><span class="big-ico">📍</span>Standort wird ermittelt …</div></div>
+    <button class="btn ghost block" id="find-again" hidden>↻ Erneut suchen</button>
+    <p class="hint find-hint">Die Positionen der Züge berechnet die ÖBB aus Fahrplan und Echtzeit – sie sind geschätzt und können
+      einige hundert Meter abweichen. Steht dein Zug gerade oder ist er verspätet, kann ein anderer näher scheinen: dann einfach den richtigen antippen.</p>`;
+  const out = $('#find-out');
+  const again = $('#find-again');
+  again.addEventListener('click', search);
+  let found = [];
+
+  async function search() {
+    again.hidden = true;
+    out.innerHTML = '<div class="empty"><span class="big-ico">📍</span>Standort wird ermittelt …</div>';
+    try {
+      const pos = await freshPosition();
+      out.innerHTML = '<div class="empty"><span class="big-ico">🔎</span>Suche Züge in deiner Nähe …</div>';
+      const all = await api.vehiclesNear(pos.lat, pos.lon, 4000);
+      const rail = all.filter((v) => RAIL_TYPES.includes(v.line.type) && v.distance <= 4000).slice(0, 6);
+      const other = all.filter((v) => !RAIL_TYPES.includes(v.line.type) && v.distance <= 800).slice(0, 5);
+      found = [...rail, ...other];
+      // eindeutig? nächster Zug klar näher als der zweitnächste
+      const sure = rail[0] && rail[0].distance < 1500 && (!rail[1] || rail[1].distance > rail[0].distance * 2 + 300);
+      const item = (v, n, best) => `
+        <li><button class="find-item ${best ? 'best' : ''}" data-i="${n}">
+          <span class="fi-main">${lineBadge(v.line)}<span class="fi-dir">→ ${esc(v.direction)}</span></span>
+          <span class="fi-sub">${v.from && v.to ? `zwischen ${esc(v.from)} und ${esc(v.to)}` : v.to ? `nächster Halt ${esc(v.to)}` : ''}</span>
+          <span class="fi-dist">${best ? '<b>Wahrscheinlich dein Zug</b> · ' : ''}${kmText(v.distance)} entfernt</span>
+        </button></li>`;
+      out.innerHTML = `
+        ${pos.acc > 300 ? `<div class="note">Dein Standort ist ungenau (± ${Math.round(pos.acc)} m) – das Ergebnis ist unsicher.</div>` : ''}
+        ${rail.length ? `
+          <div class="section-title">${sure ? 'Gefunden' : rail.length > 1 ? 'Welcher davon ist es?' : 'Zug in der Nähe'}</div>
+          <ul class="find-list">${rail.map((v, n) => item(v, n, sure && n === 0)).join('')}</ul>`
+        : '<div class="empty"><span class="big-ico">🤷</span>Kein Zug im Umkreis von 4 km gefunden.</div>'}
+        ${other.length ? `
+          <div class="section-title">Bus, Straßenbahn & U-Bahn in der Nähe</div>
+          <ul class="find-list">${other.map((v, n) => item(v, rail.length + n, false)).join('')}</ul>` : ''}`;
+    } catch (e) {
+      out.innerHTML = `<div class="empty"><span class="big-ico">⚠️</span>${esc(e.message)}</div>`;
+    }
+    again.hidden = false;
+  }
+
+  // Auswahl: Fahrt laden, zuletzt verlassenen Halt als „Einstieg“ nehmen und die Zug-Anzeige starten
+  out.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.find-item');
+    if (!btn) return;
+    const v = found[+btn.dataset.i];
+    btn.classList.add('loading');
+    try {
+      const det = await api.journeyDetails(v.jid);
+      const now = Date.now();
+      let start = det.stops[0];
+      for (const s of det.stops) { if ((evTime(s.dep) || evTime(s.arr) || Infinity) <= now) start = s; else break; }
+      if (start === det.stops[det.stops.length - 1]) start = det.stops[Math.max(0, det.stops.length - 2)];
+      startRide([{ jid: v.jid, inIdx: start.idx }]);
+    } catch (err) {
+      btn.classList.remove('loading');
+      out.insertAdjacentHTML('afterbegin', `<div class="note">${esc(err.message)}</div>`);
+    }
+  });
+  search();
+}
+
 // Geteilten Fahrt-Link öffnen: Fahrten an den Einstiegshalten suchen und Zug-Anzeige starten
 async function renderRideLink(code) {
   document.title = 'Geteilte Fahrt · Öffi Live';
@@ -1424,7 +1507,8 @@ function renderRide() {
   document.title = 'Ich fahre mit · Öffi Live';
   if (!ride) {
     main.innerHTML = `<div class="empty"><span class="big-ico">🚆</span>Keine aktive Fahrt.<br>
-      Unter <b>Abfahrten</b> eine Fahrt antippen und „Ich fahre mit“ wählen – oder bei einer <b>Verbindung</b> „Ich bin unterwegs“.</div>`;
+      Unter <b>Abfahrten</b> eine Fahrt antippen und „Ich fahre mit“ wählen – oder bei einer <b>Verbindung</b> „Ich bin unterwegs“.<br>
+      <a class="btn block find-btn" href="#/find" style="margin-top:14px">🚆 In welchem Zug sitze ich?</a></div>`;
     return;
   }
   main.innerHTML = `
@@ -1726,6 +1810,7 @@ function renderHome() {
             : `<div id="fav-rt">${favs.routes.map(routeCardHtml).join('')}</div>`}
       </div>` : ''}
     <div class="section-title">In der Nähe</div>
+    <a class="btn ghost block find-btn" href="#/find">🚆 In welchem Zug sitze ich?</a>
     <button class="btn ghost block" id="near">${ICON.pin} Haltestellen in meiner Nähe</button>
     <div class="card" id="near-wrap" hidden><ul class="near-list" id="near-list" style="margin:0"></ul></div>
     ${syncSectionHtml()}
@@ -2060,6 +2145,19 @@ function renderInfo() {
         <li><b>Ausstattung</b> ist in der Antwort als Bit-Feld verschlüsselt (z. B. 1 = Fahrrad, 2 = Rollstuhl, 64 = Restaurant, 128 = Ruhezone) –
         die Bedeutungen stammen aus der ÖBB-Live-App.</li>
         <li><b>Auslastung</b> ist eine Prognose der ÖBB und gibt es nur für einen Teil der Züge, meist im Fernverkehr.</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>In welchem Zug sitze ich?</h2>
+      <p>Wer schon im Zug sitzt, muss ihn nicht suchen: Die App nimmt den GPS-Standort des Handys und vergleicht ihn mit den
+      Positionen aller Fahrzeuge im Umkreis von 4 km. Ist ein Zug klar am nächsten, wird er als „wahrscheinlich dein Zug“ markiert,
+      sonst stehen mehrere zur Auswahl. Ein Tipp startet die Zug-Anzeige ab dem zuletzt passierten Halt – mit Ziel, Umstiegen und Wagenreihung.</p>
+      <ul class="info-list">
+        <li><b>Woher die Zugpositionen kommen:</b> aus der Fahrplanauskunft (<code>JourneyGeoPos</code>, dieselbe Quelle wie die
+        „Zugradar“-Karten). Die ÖBB rechnet die Position aus Fahrplan, Echtzeit und Streckenverlauf – ein echtes GPS des Zuges ist das nicht.</li>
+        <li><b>Abstand:</b> Die Entfernung zwischen Handy und Zug wird mit der Haversine-Formel aus den Koordinaten berechnet (Erde als Kugel, Radius 6371 km).</li>
+        <li><b>Datenschutz:</b> Der Standort bleibt auf dem Handy – an den Server geht nur ein Rechteck von etwa 8 × 8 km.</li>
       </ul>
     </section>
 

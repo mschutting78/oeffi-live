@@ -287,6 +287,46 @@ export async function journeyDetails(jid) {
   };
 }
 
+// ---------- Fahrzeuge in der Nähe (berechnete Live-Positionen, für „In welchem Zug sitze ich?“) ----------
+const distM = (aLat, aLon, bLat, bLon) => {
+  const R = 6371000;
+  const dLat = (bLat - aLat) * Math.PI / 180;
+  const dLon = (bLon - aLon) * Math.PI / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+export async function vehiclesNear(lat, lon, radius = 4000) {
+  const dLat = radius / 111320;
+  const dLon = radius / (111320 * Math.cos(lat * Math.PI / 180));
+  const [res] = await call([{
+    meth: 'JourneyGeoPos',
+    req: {
+      rect: {
+        llCrd: { x: Math.round((lon - dLon) * 1e6), y: Math.round((lat - dLat) * 1e6) },
+        urCrd: { x: Math.round((lon + dLon) * 1e6), y: Math.round((lat + dLat) * 1e6) },
+      },
+      perSize: 5000, perStep: 5000, onlyRT: false, trainPosMode: 'CALC', maxJny: 150,
+    },
+  }]);
+  const r = unwrap(res);
+  const c = r.common || {};
+  const name = (x) => (x != null && x >= 0 ? c.locL?.[x]?.name : '') || '';
+  return (r.jnyL || []).filter((j) => j.pos && j.jid).map((j) => {
+    const vLat = j.pos.y / 1e6;
+    const vLon = j.pos.x / 1e6;
+    return {
+      jid: j.jid,
+      line: parseProduct(c.prodL?.[j.prodX]),
+      direction: j.dirTxt || '',
+      lat: vLat,
+      lon: vLon,
+      distance: Math.round(distM(lat, lon, vLat, vLon)),
+      from: name(j.ani?.fLocX?.[0]), // zuletzt passierter Halt
+      to: name(j.ani?.tLocX?.[0]), // nächster Halt
+    };
+  }).sort((a, b) => a.distance - b.distance);
+}
+
 // ---------- Wagenreihung & Auslastung (ÖBB Live, über den Worker: /api/formation) ----------
 // Bits im Feld "features" eines Wagens (aus der ÖBB-Live-App entnommen)
 const WAGON_FEATURES = [

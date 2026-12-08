@@ -791,3 +791,19 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .wr-noload { font-style: italic; }
 .wr-note { font-size: 11px; color: var(--faint); margin: 6px 0 0; }
 .wr-none { font-size: 13px; color: var(--muted); padding: 4px 0; }
+
+/* ---------- In welchem Zug sitze ich? ---------- */
+.find-btn { margin-bottom: 10px; text-decoration: none; display: flex; align-items: center; justify-content: center; }
+.find-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.find-item {
+  width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; cursor: pointer;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); font: inherit;
+}
+.find-item.best { border: 2px solid var(--ok); }
+.find-item.loading { opacity: .5; pointer-events: none; }
+.fi-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fi-dir { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-sub { font-size: 13px; color: var(--muted); }
+.fi-dist { font-size: 13px; color: var(--muted); }
+.fi-dist b { color: var(--ok); }
+.find-hint { margin: 12px 4px 0; font-size: 12px; }

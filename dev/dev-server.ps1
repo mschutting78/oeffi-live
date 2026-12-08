@@ -8,7 +8,7 @@ param([int]$Port = 8787)
 Add-Type -AssemblyName System.Net.Http
 $root = Join-Path (Split-Path $PSScriptRoot -Parent) 'docs'
 $endpoint = 'https://fahrplan.oebb.at/bin/mgate.exe'
-$allowed = @('LocMatch', 'LocGeoPos', 'StationBoard', 'TripSearch', 'JourneyDetails')
+$allowed = @('LocMatch', 'LocGeoPos', 'StationBoard', 'TripSearch', 'JourneyDetails', 'JourneyGeoPos')
 $http = New-Object System.Net.Http.HttpClient
 $http.Timeout = [TimeSpan]::FromSeconds(25)
 

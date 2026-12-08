@@ -36,6 +36,7 @@ const ALLOWED_METHODS = new Set([
   'StationBoard',
   'TripSearch',
   'JourneyDetails',
+  'JourneyGeoPos', // berechnete Fahrzeugpositionen ("In welchem Zug sitze ich?")
 ]);
 
 const MAX_REQUESTS_PER_CALL = 8;

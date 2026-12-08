@@ -17,6 +17,8 @@ installieren.
   („Bin unterwegs“, Vorschau-Karte vom Worker)
 - Wagenreihung & Auslastung je Wagen (Klasse, Ausstattung, Sektoren am Bahnsteig, Auslastungsprognose) – Daten wie in
   der ÖBB-Live-App, über den Worker (`/api/formation` → `live.oebb.at`)
+- „In welchem Zug sitze ich?“: GPS-Standort mit den berechneten Zugpositionen (`JourneyGeoPos`) vergleichen,
+  passenden Zug auswählen und direkt die Zug-Anzeige starten
 - Favoriten in den Gruppen Stationen und Verbindungen, mit Rückfahrt und alternativem Startpunkt
 - Haltestellen in der Nähe (Standort)
 - Favoriten per Link teilen; Konto-Synchronisierung für freigeschaltete Konten
