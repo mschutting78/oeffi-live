@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '29';
+const APP_VERSION = '29.1';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -243,8 +243,12 @@ function render() {
   stopRide();
   const { path, params } = parseHash();
   const shared = path.startsWith('/v/') ? decodeShortCode(path.slice(3)) : null; // geteilte Verbindung (Kurzlink)
-  const tab = path === '/board' ? 'board' : path === '/route' || shared ? 'route' : 'home';
+  const tab = path === '/board' ? 'board' : path === '/route' || shared ? 'route'
+    : path === '/find' || path === '/ride' || path.startsWith('/f/') ? 'train' : 'home';
   $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  // „Im Zug“: bei laufender Fahrt direkt zur Zug-Anzeige, sonst zur Zug-Suche
+  const trainTab = $('.tabbar a[data-tab="train"]');
+  if (trainTab) trainTab.setAttribute('href', activeRide() ? '#/ride' : '#/find');
   window.scrollTo(0, 0);
   main.style.animation = 'none';
   void main.offsetWidth; // Einblend-Animation neu starten
@@ -1353,6 +1357,7 @@ function renderFind() {
   main.innerHTML = `
     <section class="hero"><h1>In welchem Zug sitze ich?</h1>
       <div class="hero-sub">Die App vergleicht deinen Standort mit den Live-Positionen der Züge.</div></section>
+    ${activeRide() ? '<a class="card ride-banner" href="#/ride"><span class="rb-ico">🚆</span><span><b>Du bist unterwegs</b><small>Zurück zur Anzeige „Nächster Halt“</small></span><span class="rb-go">›</span></a>' : ''}
     <div id="find-out"><div class="empty"><span class="big-ico">📍</span>Standort wird ermittelt …</div></div>
     <button class="btn ghost block" id="find-again" hidden>↻ Erneut suchen</button>
     <p class="hint find-hint">Die Positionen der Züge berechnet die ÖBB aus Fahrplan und Echtzeit – sie sind geschätzt und können
@@ -1521,6 +1526,7 @@ function renderRide() {
       <button class="btn ghost" id="wake" aria-pressed="false">💡 Bildschirm anlassen</button>
       <button class="btn ghost" id="ride-end">Fahrt beenden</button>
     </div>
+    <a class="link-btn ride-find" href="#/find">🔎 Anderer Zug? Zug per Standort suchen</a>
     <div class="status" id="status"></div>
     <p class="hint ride-hint">${ride.shared ? 'Geteilte Fahrt: Angezeigt wird der Fahrplan dieser Fahrt mit Echtzeit, nicht der Standort einer Person. ' : ''}Zeiten aus der ÖBB-Fahrplanauskunft mit Echtzeit – die Anzeige rechnet live mit und lädt alle 30 Sekunden neu.</p>`;
 
