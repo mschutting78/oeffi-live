@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '27.2';
+const APP_VERSION = '28';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -306,7 +306,7 @@ function messagesHtml(msgs, max = 3) {
 function depRow(d) {
   const parts = [`<span>${fmtTime(d.planned)}</span>`, delayChip(d), platformHtml(d, pfLabel(d.line))].filter(Boolean);
   const tripAttrs = d.id && d.stopIdx != null
-    ? ` data-jid="${esc(d.id)}" data-idx="${d.stopIdx}" data-type="${esc(d.line.type)}" tabindex="0" role="button" aria-expanded="false"` : '';
+    ? ` data-jid="${esc(d.id)}" data-idx="${d.stopIdx}" data-type="${esc(d.line.type)}"${hasFormation(d.line) ? ` data-nr="${esc(d.line.num)}"` : ''} tabindex="0" role="button" aria-expanded="false"` : '';
   return `
   <li class="dep ${d.cancelled ? 'is-cncl' : ''}"${tripAttrs}>
     ${lineBadge(d.line)}
@@ -319,8 +319,99 @@ function depRow(d) {
   </li>`;
 }
 
+// ---------- Wagenreihung & Auslastung (Daten der ÖBB-Live-App) ----------
+const WR_SCALE = 3; // Pixel je Meter
+const WR_LOAD = { 1: ['low', 'Geringe Auslastung'], 2: ['high', 'Hohe Auslastung'], 3: ['full', 'Volle Auslastung'] };
+const WR_ICON = {
+  bike: '🚲', wheelchair: '♿', restaurant: '🍴', snack: '☕', family: '👪', quiet: '🤫', info: 'ℹ️',
+  lowfloor: '⤓', couchette: '🛏', sleeper: '🛌',
+};
+// Zug mit Wagen nur für Züge (nicht Bus/Straßenbahn/U-Bahn) und wenn die Zugnummer bekannt ist
+const hasFormation = (line) => !!line?.num && ['longdistance', 'regional', 'sbahn'].includes(line.type);
+
+function formationHtml(f) {
+  if (!f) return '<div class="wr-none">Für diesen Zug gibt es keine Wagenreihung.</div>';
+  const W = f.wagons;
+  const trainLen = W.reduce((s, w) => s + w.length, 0);
+  const pi = f.platformInfo;
+  // Wo steht der Zug am Bahnsteig? Haltepunkt = Abstand vom Bahnsteiganfang (Sektor A).
+  // Nur zeichnen, wenn die errechneten Sektoren zur ÖBB-Angabe passen (z. B. "A-B" oder "C-E (A-B)").
+  let offset = 0;
+  let total = trainLen;
+  if (pi?.stop && pi.length >= trainLen) {
+    const off = Math.min(Math.max(0, pi.stop.distance), pi.length - trainLen);
+    let pos = 0;
+    const hit = pi.sectors.filter((s) => { const a = pos; pos += s.length; return a < off + trainLen - 1 && pos > off + 1; }).map((s) => s.name);
+    // ÖBB rundet die Sektorangabe etwas – es reicht, wenn Anfangs- oder End-Sektor übereinstimmt
+    const told = (f.sector || '').replace(/\s/g, '').split(/[()]/).filter(Boolean).map((t) => t.split('-'));
+    const fits = told.some((t) => t[0] === hit[0] || t[t.length - 1] === hit[hit.length - 1]);
+    if (hit.length && (!told.length || fits)) { total = pi.length; offset = off; }
+  }
+  const px = (m) => Math.round(m * WR_SCALE);
+  const sectors = pi && total === pi.length ? `
+    <div class="wr-sectors">${pi.sectors.map((s) => `<span style="width:${px(s.length)}px">${esc(s.name)}</span>`).join('')}</div>` : '';
+  // Zugteile mit unterschiedlichem Ziel (Zug wird geteilt)
+  const dests = [];
+  W.forEach((w) => { if (w.dest && dests[dests.length - 1]?.name !== w.dest) dests.push({ name: w.dest, len: 0 }); if (dests.length) dests[dests.length - 1].len += w.length; });
+  const split = new Set(W.map((w) => w.dest).filter(Boolean)).size > 1;
+  const destRow = split ? `
+    <div class="wr-dests" style="padding-left:${px(offset)}px">${dests.map((d) => `<span style="width:${px(d.len)}px">→ ${esc(d.name)}</span>`).join('')}</div>` : '';
+  const wagon = (w, n) => {
+    const load = WR_LOAD[w.load];
+    const cls = w.loco ? 'loco' : w.car ? 'car' : w.business ? 'cls-b' : w.first ? 'cls-1' : 'cls-2';
+    const ends = `${n === 0 && (w.cab || w.loco) ? 'nose-l' : ''} ${n === W.length - 1 && (w.cab || w.loco) ? 'nose-r' : ''}`;
+    const classTxt = w.loco ? 'Lok' : w.car ? 'Auto' : [w.business && 'B', w.first && '1', w.second && '2'].filter(Boolean).join('/');
+    const tip = [w.loco ? 'Lok' : `Wagen ${w.nr || 'ohne Nummer'}`, classTxt && !w.loco ? `${classTxt}. Klasse`.replace('B. Klasse', 'Business').replace('B/1. Klasse', 'Business/1. Klasse') : '',
+      load?.[1], ...w.feats.map((x) => x.label), w.closed ? 'gesperrt' : ''].filter(Boolean).join(', ');
+    return `<div class="wr-w ${cls} ${ends} ${load ? `load-${load[0]}` : ''} ${w.closed ? 'closed' : ''}" style="width:${px(w.length) - 3}px" title="${esc(tip)}" aria-label="${esc(tip)}">
+      <span class="wr-nr">${w.loco ? '' : esc(w.nr || '')}</span>
+      <span class="wr-cl">${esc(classTxt)}</span>
+      <span class="wr-ic">${w.feats.map((x) => WR_ICON[x.key] || '').join('')}</span>
+      ${load ? `<span class="wr-ld" aria-hidden="true">${'●'.repeat(w.load)}${'○'.repeat(3 - w.load)}</span>` : ''}
+    </div>`;
+  };
+  const used = [...new Map(W.flatMap((w) => w.feats).map((x) => [x.key, x])).values()];
+  const head = [f.platform && `Gleis ${esc(f.platform)}`, f.sector && `Sektor ${esc(f.sector)}`].filter(Boolean).join(' · ');
+  return `
+    <div class="wr-head"><b>${head || esc(f.station)}</b>${head && f.station ? `<span>${esc(f.station)}</span>` : ''}</div>
+    <div class="wr-scroll" data-offset="${px(offset)}">
+      <div class="wr-inner" style="width:${px(total) + 8}px">
+        ${sectors}${destRow}
+        <div class="wr-train" style="padding-left:${px(offset)}px">${W.map(wagon).join('')}</div>
+      </div>
+    </div>
+    <div class="wr-legend">
+      ${f.showLoad ? '<span><i class="lg load-low"></i>gering</span><span><i class="lg load-high"></i>hoch</span><span><i class="lg load-full"></i>voll</span>'
+        : '<span class="wr-noload">Für diesen Zug gibt es keine Auslastungsprognose.</span>'}
+      <span><i class="lg cls-1"></i>1. Klasse</span>
+      ${used.map((x) => `<span>${WR_ICON[x.key] || ''} ${esc(x.label)}</span>`).join('')}
+    </div>
+    <p class="wr-note">Quelle: ÖBB Live · Auslastung ist eine Prognose · Angaben ohne Gewähr</p>`;
+}
+
+const wrPlatforms = new Map();
+// Wagenreihung in ein Element laden und den Zug in den sichtbaren Bereich rollen
+async function showFormation(box, nr, stationId, when) {
+  if (!box.firstElementChild) box.innerHTML = skelRows(2);
+  try {
+    const f = await api.formation(nr, stationId, when);
+    if (!box.isConnected) return;
+    // ÖBB Live liefert die Bahnsteigdaten nicht bei jeder Anfrage mit → letzte bekannte merken
+    const pk = `${nr}|${stationId}`;
+    if (f?.platformInfo) wrPlatforms.set(pk, f.platformInfo);
+    else if (f && wrPlatforms.has(pk)) f.platformInfo = wrPlatforms.get(pk);
+    const keep = $('.wr-scroll', box)?.scrollLeft;
+    box.innerHTML = formationHtml(f);
+    const sc = $('.wr-scroll', box);
+    if (sc) sc.scrollLeft = keep ?? Math.max(0, +sc.dataset.offset - 16);
+  } catch (e) {
+    if (box.isConnected) box.innerHTML = `<div class="wr-none">${esc(e.message)}</div>`;
+  }
+}
+
 // ---------- Fahrtverlauf: Antippen einer Abfahrt zeigt die nächsten Halte mit Live-Zeiten ----------
 const openTrips = new Set(); // geöffnete Fahrten (bleiben bei automatischer Aktualisierung offen)
+const openFormations = new Set(); // Fahrten mit aufgeklappter Wagenreihung
 const tripKey = (li) => `${li.dataset.jid}|${li.dataset.idx}`;
 const TRIP_SHOW = 5;
 
@@ -345,6 +436,7 @@ async function loadTrip(li) {
     const stops = await api.journeyStops(li.dataset.jid);
     if (!openTrips.has(tripKey(li)) || !li.isConnected) return;
     const next = stops.filter((s) => s.idx > +li.dataset.idx);
+    const board = stops.find((s) => s.idx === +li.dataset.idx); // Halt, an dem man einsteigt
     if (!next.length) { panel.innerHTML = '<div class="note">Endhaltestelle – keine weiteren Halte.</div>'; return; }
     const first = next.slice(0, TRIP_SHOW);
     const rest = next.slice(TRIP_SHOW);
@@ -354,7 +446,29 @@ async function loadTrip(li) {
       ${rest.length ? `
         <ol class="trip-stops trip-rest" hidden>${rest.map(tripStopHtml).join('')}</ol>
         <button class="trip-more">+ ${rest.length} weitere Halt${rest.length > 1 ? 'e' : ''} bis ${esc(next[next.length - 1].stop?.name || '')}</button>` : ''}
-      <button class="btn ghost trip-ride">🚆 Ich fahre mit</button>`;
+      <div class="trip-btns">
+        <button class="btn ghost trip-ride">🚆 Ich fahre mit</button>
+        ${li.dataset.nr && board?.stop?.id ? `<button class="btn ghost trip-wr" aria-expanded="false">🚃 Wagenreihung & Auslastung</button>` : ''}
+      </div>
+      <div class="wr" hidden></div>`;
+    const wrBtn = $('.trip-wr', panel);
+    if (wrBtn) {
+      const box = $('.wr', panel);
+      const key = tripKey(li);
+      const open = (on) => {
+        box.hidden = !on;
+        wrBtn.setAttribute('aria-expanded', String(on));
+        if (on) showFormation(box, li.dataset.nr, board.stop.id, board.dep?.planned || board.arr?.planned || new Date());
+      };
+      wrBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const on = !openFormations.has(key);
+        if (on) openFormations.add(key); else openFormations.delete(key);
+        open(on);
+      });
+      box.addEventListener('click', (e) => e.stopPropagation());
+      if (openFormations.has(key)) open(true);
+    }
     $('.trip-ride', panel).addEventListener('click', (e) => {
       e.stopPropagation();
       startRide([{ jid: li.dataset.jid, inIdx: +li.dataset.idx }]);
@@ -1316,6 +1430,8 @@ function renderRide() {
   main.innerHTML = `
     <div id="fis" class="fis">${skelRows(3)}</div>
     <div id="fis-change"></div>
+    <button class="btn ghost block ride-wr-btn" id="ride-wr" hidden aria-expanded="false">🚃 Wagenreihung & Auslastung</button>
+    <div class="card wr ride-wr" id="ride-wr-box" hidden></div>
     <button class="btn block ride-share" id="ride-share">${ICON.share} Fahrt teilen</button>
     <div class="ride-tools">
       <button class="btn ghost" id="wake" aria-pressed="false">💡 Bildschirm anlassen</button>
@@ -1338,6 +1454,33 @@ function renderRide() {
     else if (e.target.closest('[data-after]')) showAfter = !showAfter;
     else return;
     draw();
+  });
+
+  // Wagenreihung & Auslastung: am Einstiegshalt (vor Abfahrt) bzw. am nächsten Halt
+  const wrBtn = $('#ride-wr');
+  const wrBox = $('#ride-wr-box');
+  let wrOpen = false;
+  let wrKey = '';
+  function updateWr(force) {
+    const k = currentLeg();
+    const d = data[k];
+    const ok = d?.seg.length && hasFormation(d.det.line);
+    wrBtn.hidden = !ok;
+    wrBox.hidden = !ok || !wrOpen;
+    if (!ok || !wrOpen) return;
+    const { phase, i } = ridePhase(d.seg);
+    const s = phase === 'wait' ? d.seg[0] : d.seg[i];
+    if (!s?.stop?.id) return;
+    const key = `${k}|${s.stop.id}`;
+    if (!force && key === wrKey) return;
+    if (key !== wrKey) wrBox.innerHTML = '';
+    wrKey = key;
+    showFormation(wrBox, d.det.line.num, s.stop.id, s.dep?.planned || s.arr?.planned || new Date());
+  }
+  wrBtn.addEventListener('click', () => {
+    wrOpen = !wrOpen;
+    wrBtn.setAttribute('aria-expanded', String(wrOpen));
+    updateWr(true);
   });
 
   $('#ride-end').addEventListener('click', () => { store.set('ride', null); stopRide(); go('/'); });
@@ -1426,6 +1569,7 @@ function renderRide() {
         `<div class="fis-name">${esc(s.stop?.name || '')}</div>`, fisTime(s.arr || s.dep, 'an'))).join('')}</div>` : ''}
       ${messagesHtml(det.messages, 2) ? `<div class="fis-msgs">${messagesHtml(det.messages, 2)}</div>` : ''}`;
     setClock(fis);
+    updateWr(false);
 
     // Alle noch kommenden Umstiege (je Teilstrecke nach der aktuellen eine Karte)
     const cards = [];
@@ -1465,6 +1609,7 @@ function renderRide() {
         store.set('ride', ride);
       }
       draw();
+      updateWr(true);
       setStatus(status, liveStatus(true));
     } catch (e) {
       setStatus(status, esc(e.message), true);
@@ -1900,6 +2045,21 @@ function renderInfo() {
         <li><b>Fahrt teilen:</b> Der Link (<code>/f/…</code>) enthält je Teilstrecke nur Einstieg, Ausstieg, Abfahrtszeit und Linie.
         Beim Öffnen sucht die App die Fahrten über die Abfahrtstafel am Einstiegshalt wieder heraus – gespeichert wird nichts, und es
         wird kein Standort übertragen. Die WhatsApp-Vorschau („Bin unterwegs nach …“) baut der Worker.</li>
+      </ul>
+    </section>
+
+    <section class="card pad info">
+      <h2>Wagenreihung & Auslastung</h2>
+      <p>Bei Zügen (Railjet, IC/EC, Nightjet, REX, S-Bahn) zeigt der Knopf <b>„Wagenreihung & Auslastung“</b> den Zug von der Seite:
+      Wagennummer, Klasse, Ausstattung und – bei Fernverkehrszügen – wie voll jeder Wagen voraussichtlich ist (grün gering, gelb hoch, rot voll).
+      An großen Bahnhöfen steht der Zug an der richtigen Stelle über den Bahnsteig-Sektoren.</p>
+      <ul class="info-list">
+        <li><b>Woher die Daten kommen:</b> aus derselben Schnittstelle wie die ÖBB-Live-App (<code>live.oebb.at</code>). Abgefragt wird mit
+        der echten Zugnummer aus der Fahrplanauskunft (z. B. 4672 statt „S 1“), der Station und dem Datum – der Worker holt die Antwort
+        (<code>/api/formation</code>), weil der Browser die ÖBB-Seite nicht direkt abfragen darf (CORS).</li>
+        <li><b>Ausstattung</b> ist in der Antwort als Bit-Feld verschlüsselt (z. B. 1 = Fahrrad, 2 = Rollstuhl, 64 = Restaurant, 128 = Ruhezone) –
+        die Bedeutungen stammen aus der ÖBB-Live-App.</li>
+        <li><b>Auslastung</b> ist eine Prognose der ÖBB und gibt es nur für einen Teil der Züge, meist im Fernverkehr.</li>
       </ul>
     </section>
 

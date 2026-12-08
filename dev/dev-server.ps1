@@ -57,6 +57,20 @@ while ($listener.IsListening) {
       Send-Bytes $ctx ([int]$resp.StatusCode) 'application/json; charset=utf-8' $bytes
       continue
     }
+    if ($path -eq '/api/formation' -and $ctx.Request.HttpMethod -eq 'GET') {
+      # Wagenreihung & Auslastung wie im Worker von ÖBB Live holen
+      $qs = $ctx.Request.QueryString
+      $nr = "$($qs['nr'])"; $st = "$($qs['station'])"; $dt = "$($qs['date'])"
+      if ($nr -notmatch '^\d{1,6}$' -or $st -notmatch '^\d{6,9}$' -or $dt -notmatch '^\d{8}$') { Send-Json $ctx 400 '{"err":"BAD_REQUEST"}'; continue }
+      $u = "https://live.oebb.at/backend/info?trainNr=$nr&station=$st&date=$($dt.Substring(0,4))-$($dt.Substring(4,2))-$($dt.Substring(6,2))&cref=live_web"
+      $resp = $http.GetAsync($u).Result
+      $bytes = $resp.Content.ReadAsByteArrayAsync().Result
+      $code = [int]$resp.StatusCode
+      Write-Host ("{0:HH:mm:ss} /api/formation {1} @ {2} -> {3}" -f (Get-Date), $nr, $st, $code)
+      if ($code -eq 404 -or $code -eq 400) { Send-Json $ctx 404 '{"err":"NOT_FOUND"}'; continue }
+      Send-Bytes $ctx $code 'application/json; charset=utf-8' $bytes
+      continue
+    }
     if ($path -eq '/') { $path = '/index.html' }
     $file = [IO.Path]::GetFullPath((Join-Path $root ($path.TrimStart('/') -replace '/', '\')))
     if ($file.StartsWith($root) -and (Test-Path $file -PathType Leaf)) {

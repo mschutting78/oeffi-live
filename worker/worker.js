@@ -49,7 +49,7 @@ function corsHeaders(request, env) {
     .map((s) => s.trim())
     .filter(Boolean);
   const headers = {
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -83,6 +83,37 @@ async function serveApp(request, url, env) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   return new Response(upstream.body, { status: upstream.status, headers });
+}
+
+// ---------- Wagenreihung & Auslastung (/api/formation) ----------
+// Holt die Daten der ÖBB-Live-App (live.oebb.at) für einen Zug an einer Station.
+// Nur lesend, nur Zahlen/Datum als Parameter, Antwort 60 s im Cloudflare-Cache.
+const FORMATION_URL = 'https://live.oebb.at/backend/info';
+async function handleFormation(url, cors) {
+  const nr = url.searchParams.get('nr') || '';
+  const station = url.searchParams.get('station') || '';
+  const date = url.searchParams.get('date') || ''; // YYYYMMDD (Wiener Datum)
+  if (!/^\d{1,6}$/.test(nr) || !/^\d{6,9}$/.test(station) || !/^\d{8}$/.test(date)) {
+    return json({ err: 'BAD_REQUEST' }, 400, cors.headers);
+  }
+  const q = new URLSearchParams({
+    trainNr: nr, station, date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`, cref: 'live_web',
+  });
+  let upstream;
+  try {
+    upstream = await fetch(`${FORMATION_URL}?${q}`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'oeffi-live-proxy' },
+      cf: { cacheTtl: 60, cacheEverything: true },
+    });
+  } catch {
+    return json({ err: 'UPSTREAM_UNREACHABLE' }, 502, cors.headers);
+  }
+  if (upstream.status === 404 || upstream.status === 400) return json({ err: 'NOT_FOUND' }, 404, cors.headers);
+  if (!upstream.ok) return json({ err: 'UPSTREAM_ERROR' }, 502, cors.headers);
+  return new Response(await upstream.text(), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors.headers },
+  });
 }
 
 function json(data, status, headers) {
@@ -370,6 +401,12 @@ export default {
     if (url.pathname === '/me' || url.pathname.startsWith('/me/')) {
       if (onWorkersDev) return json({ err: 'NOT_FOUND' }, 404, {});
       return handleMe(request, env, url);
+    }
+
+    // Wagenreihung & Auslastung (ÖBB Live) – gleiche Seite schickt keinen Origin-Header mit
+    if (url.pathname === '/api/formation' && request.method === 'GET') {
+      if (request.headers.get('Origin') && !cors.ok) return json({ err: 'ORIGIN_NOT_ALLOWED' }, 403, cors.headers);
+      return handleFormation(url, cors);
     }
 
     // Eigene Domain: App-Dateien ausliefern

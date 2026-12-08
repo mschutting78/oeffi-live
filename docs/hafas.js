@@ -130,6 +130,7 @@ function parseProduct(p) {
     name: (p.nameS || p.name || cat || '?').trim(),
     longName: (p.prodCtx?.catOutL || '').trim(),
     type: lineType(p.cls || 0, cat),
+    num: /^\d+$/.test(p.prodCtx?.num || '') ? p.prodCtx.num : null, // echte Zugnummer (für die Wagenreihung)
   };
 }
 
@@ -283,6 +284,75 @@ export async function journeyDetails(jid) {
     direction: j.dirTxt || stops[stops.length - 1]?.stop?.name || '',
     messages: collectMessages([j.msgL], c),
     stops,
+  };
+}
+
+// ---------- Wagenreihung & Auslastung (ÖBB Live, über den Worker: /api/formation) ----------
+// Bits im Feld "features" eines Wagens (aus der ÖBB-Live-App entnommen)
+const WAGON_FEATURES = [
+  [2, 'wheelchair', 'Rollstuhlplatz'],
+  [64, 'restaurant', 'Bordrestaurant'],
+  [1024, 'snack', 'Snackzone'],
+  [256, 'lowfloor', 'Niederflur'],
+  [1, 'bike', 'Fahrradplätze'],
+  [48, 'family', 'Familienzone'],
+  [128, 'quiet', 'Ruhezone'],
+  [8, 'info', 'Info-Point'],
+];
+export async function formation(trainNr, stationId, when) {
+  const q = new URLSearchParams({ nr: trainNr, station: stationId, date: viennaParts(when).date });
+  let res;
+  try {
+    res = await fetch(`${API_URL}/formation?${q}`);
+  } catch {
+    throw new Error('Keine Verbindung zum Server. Internet prüfen.');
+  }
+  if (res.status === 404) return null; // für diesen Zug gibt es keine Wagenreihung
+  if (!res.ok) throw new Error(`Wagenreihung gerade nicht verfügbar (${res.status}).`);
+  const d = await res.json();
+  if (!d?.train?.wagons?.length) return null;
+  const tt = d.timeTableInfo || {};
+  const showLoad = !!d.train.displayLoadInfo;
+  const wagons = d.train.wagons.map((w) => {
+    const kind = w.kind || 0;
+    const loco = (kind & 256) !== 0;
+    const car = (kind & 117440512) !== 0; // Autotransportwagen
+    const f = w.features || 0;
+    const feats = WAGON_FEATURES.filter(([bit]) => (f & bit) !== 0).map(([, key, label]) => ({ key, label }));
+    if (w.capacityBicycle > 0 && !feats.some((x) => x.key === 'bike')) feats.push({ key: 'bike', label: 'Fahrradplätze' });
+    if (w.capacityWheelChair > 0 && !feats.some((x) => x.key === 'wheelchair')) feats.push({ key: 'wheelchair', label: 'Rollstuhlplatz' });
+    if (w.capacityCouchette > 0) feats.push({ key: 'couchette', label: 'Liegewagen' });
+    if (w.capacitySleeper > 0) feats.push({ key: 'sleeper', label: 'Schlafwagen' });
+    return {
+      nr: w.ranking || null,
+      loco,
+      car,
+      cab: (kind & 1) !== 0 || (kind & 32) !== 0 || (kind & 64) !== 0, // Wagen mit Führerstand
+      length: +w.lengthOverBuffers || 26,
+      business: w.capacityBusinessClass > 0,
+      first: w.capacityFirstClass > 0,
+      second: w.capacitySecondClass > 0,
+      seats: (w.capacityBusinessClass || 0) + (w.capacityFirstClass || 0) + (w.capacitySecondClass || 0),
+      closed: (f & 512) !== 0,
+      load: showLoad && !loco && !car && w.numPassengerIcons > 0 ? w.numPassengerIcons : null, // 1 gering · 2 hoch · 3 voll
+      dest: w.destinationName || '',
+      feats,
+    };
+  });
+  const p = d.platform;
+  return {
+    trainName: tt.renderedTrainName || '',
+    station: tt.stationName || '',
+    platform: tt.platform || '',
+    sector: tt.sector || '',
+    showLoad,
+    wagons,
+    // Bahnsteig mit Sektoren (nur an größeren Bahnhöfen)
+    platformInfo: p?.sectors?.length ? {
+      length: +p.length || 0,
+      sectors: p.sectors.map((s) => ({ name: s.name, length: +s.length || 0 })),
+      stop: p.stoppingPoint ? { distance: +p.stoppingPoint.distance || 0, position: p.stoppingPoint.position, direction: p.stoppingPoint.direction } : null,
+    } : null,
   };
 }
 

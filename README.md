@@ -15,6 +15,8 @@ installieren.
 - „Ich fahre mit“: Anzeige wie im Railjet (Uhr, nächster Halt, Live-Ankunft, Umstieg mit Umstiegszeit,
   Vibration vor dem Ausstieg) – aus dem ÖBB-Fahrtverlauf, ohne Zug-WLAN; als Link `/f/…` teilbar
   („Bin unterwegs“, Vorschau-Karte vom Worker)
+- Wagenreihung & Auslastung je Wagen (Klasse, Ausstattung, Sektoren am Bahnsteig, Auslastungsprognose) – Daten wie in
+  der ÖBB-Live-App, über den Worker (`/api/formation` → `live.oebb.at`)
 - Favoriten in den Gruppen Stationen und Verbindungen, mit Rückfahrt und alternativem Startpunkt
 - Haltestellen in der Nähe (Standort)
 - Favoriten per Link teilen; Konto-Synchronisierung für freigeschaltete Konten

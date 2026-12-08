@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien offline bereit. Fahrplandaten werden nie zwischengespeichert.
 // Bei jeder Änderung an der App die Versionsnummer erhöhen – gleiche Nummer wie APP_VERSION in app.js (z. B. 24.1, 25).
-const CACHE = 'oeffi-live-v27.2';
+const CACHE = 'oeffi-live-v28';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'hafas.js', 'config.js', 'presets.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   // Anmeldung (Cloudflare Access) und Konto-Daten nie abfangen – sonst scheitert die Weiterleitung zur Anmeldeseite
   const p = url.pathname;
-  if (p === '/me' || p.startsWith('/me/') || p.startsWith('/cdn-cgi/') || p.startsWith('/v/') || p.startsWith('/f/')) return;
+  if (p === '/me' || p.startsWith('/me/') || p.startsWith('/cdn-cgi/') || p.startsWith('/v/') || p.startsWith('/f/') || p.startsWith('/api')) return;
   e.respondWith(
     fetch(new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }))
       .then((res) => {
