@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '29.1';
+const APP_VERSION = '29.2';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -265,6 +265,22 @@ function render() {
   else renderHome();
 }
 window.addEventListener('hashchange', render);
+
+// Höhe der Kopfzeile messen (für die angedockte Favoriten-Leiste) und „angedockt“ erkennen
+const appbarEl = $('.appbar');
+let appbarH = 64;
+const measureAppbar = () => {
+  appbarH = appbarEl?.offsetHeight || 64;
+  document.documentElement.style.setProperty('--appbar-h', `${appbarH}px`);
+};
+measureAppbar();
+if (appbarEl && 'ResizeObserver' in window) new ResizeObserver(measureAppbar).observe(appbarEl);
+const markStuck = () => {
+  const bar = $('.group-bar');
+  if (bar) bar.classList.toggle('stuck', bar.getBoundingClientRect().top <= appbarH + 0.5);
+};
+window.addEventListener('scroll', markStuck, { passive: true });
+window.addEventListener('hashchange', () => requestAnimationFrame(markStuck));
 
 // ---------- Darstellungs-Bausteine ----------
 const lineBadge = (line) => `<span class="line t-${esc(line.type)}" title="${esc(line.longName || '')}">${esc(line.name)}</span>`;
@@ -1797,14 +1813,14 @@ function renderHome() {
         ${PRESETS.stations.length || PRESETS.routes.length ? '<button class="btn block" id="presets">Standard-Favoriten laden</button>' : ''}
       </div>`}
     ${hasFavs ? `
-      <div class="group-tabs" role="tablist" aria-label="Favoriten-Gruppe">
+      <div class="group-bar"><div class="group-tabs" role="tablist" aria-label="Favoriten-Gruppe">
         <button role="tab" data-group="stations" aria-selected="${showSt}">
           ${ICON.board}<span>Stationen</span><span class="count">${favs.stations.length}</span>
         </button>
         <button role="tab" data-group="routes" aria-selected="${!showSt}">
           ${ICON.route}<span>Verbindungen</span><span class="count">${favs.routes.length}</span>
         </button>
-      </div>
+      </div></div>
       <div class="group-body" role="tabpanel">
         ${groupEmpty ? `
           <div class="empty">
