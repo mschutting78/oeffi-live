@@ -616,6 +616,7 @@ details.msg p { margin: 6px 0 0; white-space: pre-line; color: var(--text); back
 .link-inline { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .arch { display: grid; gap: 6px; justify-items: stretch; margin-top: 4px; }
 .arch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.arch-row > .arch-box:nth-child(3):last-child { grid-column: 1 / -1; }
 .arch-box {
   display: flex; flex-direction: column; gap: 2px; text-align: center;
   padding: 10px 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-2);

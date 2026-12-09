@@ -5,7 +5,7 @@ import { PRESETS } from './presets.js';
 // Versionsnummer "Haupt.Neben" – bei jeder Änderung erhöhen (gleiche Nummer wie CACHE in sw.js):
 //  kleine Änderung (Text, Optik, Fehlerbehebung)  → Nebenversion: 24.1 → 24.2
 //  große Änderung (neue Funktion, Umbau)           → neue Hauptversion: 24.x → 25
-const APP_VERSION = '29.2';
+const APP_VERSION = '29.3';
 
 const main = document.getElementById('main');
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -2083,7 +2083,8 @@ function renderInfo() {
         <div class="arch-arrow">⇅</div>
         <div class="arch-row">
           <div class="arch-box"><b>GitHub</b><span>Quellcode + App-Dateien (Pages)</span></div>
-          <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeitdaten (HAFAS)</span></div>
+          <div class="arch-box"><b>🚆 ÖBB-Fahrplanauskunft</b><span>Echtzeit, Fahrtverlauf, Zugpositionen (HAFAS)</span></div>
+          <div class="arch-box"><b>🚃 ÖBB Live</b><span>Wagenreihung & Auslastung</span></div>
         </div>
         <div class="arch-arrow">+</div>
         <div class="arch-row">
@@ -2092,13 +2093,14 @@ function renderInfo() {
         </div>
       </div>
       <ul class="info-list">
-        <li><b>Frontend:</b> Progressive Web App aus HTML, CSS und JavaScript ohne Frameworks (ca. 1.600 Zeilen JavaScript und 600 Zeilen CSS, dazu ca. 280 Zeilen Worker-Code).
+        <li><b>Frontend:</b> Progressive Web App aus HTML, CSS und JavaScript ohne Frameworks (ca. 2.850 Zeilen JavaScript und 830 Zeilen CSS, dazu ca. 480 Zeilen Worker-Code).
         Installierbar, Vollbild, Hell-/Dunkelmodus, Favoriten im Browser-Speicher (localStorage).</li>
         <li><b>Hosting:</b> Die App-Dateien liegen auf GitHub (GitHub Pages). Unter der eigenen Domain reicht der Cloudflare Worker sie
         unverändert durch – so gibt es nur eine Quelle, und ein <code>git push</code> aktualisiert beide Adressen.</li>
         <li><b>Proxy (Cloudflare Worker):</b> Browser dürfen fremde Schnittstellen aus Sicherheitsgründen nicht direkt abfragen (CORS).
         Der Worker nimmt Abfragen der App entgegen, lässt nur lesende Fahrplan-Methoden zu (Stationssuche, Abfahrten, Verbindungen,
-        Fahrtverlauf) und leitet sie an die ÖBB weiter. Fremde Webseiten werden abgewiesen.</li>
+        Fahrtverlauf, Zugpositionen) und leitet sie an die ÖBB weiter. Fremde Webseiten werden abgewiesen. Außerdem holt er die
+        Wagenreihung von ÖBB Live und baut die Vorschau-Karten für geteilte Links.</li>
         <li><b>Daten:</b> ÖBB-Fahrplanauskunft über die HAFAS-Schnittstelle (dieselbe wie in der ÖBB-App „Scotty“) – österreichweit inkl.
         Regionalbus und Straßenbahn, mit Echtzeit. Die Antworten werden in der App in einfache Objekte umgerechnet (Zeiten, Verspätungen, Gleise, Meldungen).</li>
         <li><b>Konto-Synchronisierung:</b> Der Pfad <code>/me</code> ist durch Cloudflare Access geschützt (Anmeldung nur für freigeschaltete E-Mail-Adressen).
@@ -2224,7 +2226,13 @@ function renderInfo() {
         <li>Favoriten und Einstellungen werden <b>nur auf dem eigenen Gerät</b> gespeichert. Ausnahme: Wer sich für die
         Konto-Synchronisierung anmeldet (nur freigeschaltete Konten), dessen Favoriten werden zusätzlich bei Cloudflare gespeichert,
         verknüpft mit der E-Mail-Adresse.</li>
-        <li>Fahrplan-Abfragen (Haltestellen, Zeiten) laufen über den Cloudflare Worker an die ÖBB. Der Standort wird nur verwendet, wenn „Haltestellen in meiner Nähe“ angetippt wird, und nur für diese Suche übermittelt.</li>
+        <li>Fahrplan-Abfragen (Haltestellen, Zeiten, Wagenreihung) laufen über den Cloudflare Worker an die ÖBB. Der Worker speichert
+        dabei nichts. Cloudflare führt technisch übliche Zugriffsprotokolle (z. B. IP-Adresse) für Betrieb und Sicherheit.</li>
+        <li><b>Standort</b> wird nur nach Antippen und Freigabe verwendet: bei „Haltestellen in meiner Nähe“ (Koordinaten für diese eine Suche)
+        und bei „In welchem Zug sitze ich?“ (übermittelt wird nur ein Suchbereich von etwa 8 × 8 km, der genaue Abgleich passiert am Handy).
+        Gespeichert wird der Standort nicht.</li>
+        <li><b>Geteilte Links</b> (<code>/v/…</code>, <code>/f/…</code>) enthalten nur Haltestellen-Nummern, Zeiten und Linien –
+        keine Namen und keinen Standort.</li>
         <li>Die Schriftart wird von Google Fonts geladen; dabei wird die IP-Adresse an Google übertragen.</li>
       </ul>
     </section>
@@ -2232,8 +2240,8 @@ function renderInfo() {
     <section class="card pad info">
       <h2>Haftungsausschluss</h2>
       <p>Alle Angaben ohne Gewähr. Öffi Live ist ein <b>privates, nicht-kommerzielles Projekt</b> und steht in keiner Verbindung zur ÖBB
-      oder zu Verkehrsverbünden. Die Daten stammen aus einer öffentlich zugänglichen, aber nicht offiziell für Drittanbieter freigegebenen Schnittstelle
-      und können jederzeit ausfallen. Für wichtige Fahrten bitte zusätzlich die offiziellen Kanäle der Verkehrsunternehmen nutzen.</p>
+      oder zu Verkehrsverbünden. Die Daten stammen aus öffentlich zugänglichen, aber nicht offiziell für Drittanbieter freigegebenen Schnittstellen
+      (ÖBB-Fahrplanauskunft und ÖBB Live) und können jederzeit ausfallen. Zugpositionen und Auslastung sind Schätzungen bzw. Prognosen der ÖBB. Für wichtige Fahrten bitte zusätzlich die offiziellen Kanäle der Verkehrsunternehmen nutzen.</p>
     </section>
 
     <section class="card pad info">
